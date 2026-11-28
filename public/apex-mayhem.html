@@ -512,7 +512,7 @@ function aiCompound(c){
 function aiInput(c,dt){
   const sp=Math.hypot(c.vx,c.vy); let tx,ty,vT;
   const lapsLeft=totalLaps()-Math.max(0,c.laps)-1;
-  if(!c.pitMode && !c.finished && session==="race" && state==="race" && lapsLeft>=1){
+  if(!c.pitMode && !c.finished && session==="race" && state==="race" && (lapsLeft>=1 || (real() && c.used.size<2))){
     const want = real() ? (c.tyre<25 || (c.laps>=c.stopLap && c.stops===0) || (c.used.size<2 && lapsLeft<=1)) : c.tyre<30;
     if(want){ const before=(T.pitIn-c.idx+T.N)%T.N; if(before>4 && before<40){ c.pitMode=true; c.serviced=false; } }
   }

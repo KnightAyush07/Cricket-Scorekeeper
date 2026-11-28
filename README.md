@@ -14,6 +14,8 @@ Two versions:
 - `public/apex-mayhem-3d.html` – **3D version**: starts in the driver's-eye view (halo, steering wheel); the camera button cycles Driver view, T-cam, Onboard cam, Nose cam, Chase and Far chase (controller **Y** or D-pad ↑↓, keyboard **C**/**V**), three full-length circuits (about 5.1–5.6 km, laps of roughly 60–90 s) with barriers, split-screen for up to 4 players, start-light gantry, pit garages, grandstands, engine sound and a track map. Needs WebGL and an internet connection (three.js r128 loads from cdnjs). Camera: **Y** on a controller, **C** (keyboard 1) or **,** (keyboard 2).
 - `public/apex-mayhem.html` – the original top-down version (lighter, works on older machines).
 
+The 3D version also has **weather** (Dry, Wet, Changing; Intermediate and Wet tyres; rain, spray and a drying track), **breakdowns with yellow flags and a Virtual Safety Car**, **front-wing damage** repaired at pit stops, **sector times** (purple/green/yellow) with gaps to the cars ahead and behind, a **rear-view mirror** in the on-car cameras, **braking boards**, tyre-squeal sound and **team radio** messages. Weather and incidents are lobby settings.
+
 Both share the same rules, AI and controls described below.
 
 `public/apex-mayhem.html` is a standalone top-down open-wheel racing game for 1–4 players on one screen, with controller support (Gamepad API).

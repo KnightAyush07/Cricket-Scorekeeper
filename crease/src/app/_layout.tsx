@@ -11,7 +11,9 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 
+import { InstallBanner } from '@/components/InstallBanner';
 import { MatchStoreProvider, useMatches } from '@/store/MatchStore';
 import { useColors } from '@/theme';
 
@@ -38,6 +40,7 @@ function Screens() {
       {/* Stack = screens on top of each other; back gesture/button goes to the previous one.
           We draw our own top bars, so the default header is hidden. */}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }} />
+      {Platform.OS === 'web' && <InstallBanner />}
     </>
   );
 }

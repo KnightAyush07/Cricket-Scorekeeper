@@ -27,3 +27,7 @@ Run every command in a terminal inside the `crease` folder.
 - Needs a Google Play developer account ($25 one-time), a privacy policy and store screenshots.
 - Build with `npx eas-cli@latest build --platform android --profile production` (creates an .aab for the store).
 - The app id is `com.knightayush.scorekar` (in app.json). It cannot change after the first Play Store upload.
+
+## After every new APK build
+Copy the new build link printed by `npm run build:apk` into `androidApkUrl` in `src/brand.ts`,
+then run `npm run deploy:web`, so the website's "Get Android app" button points to the newest app.

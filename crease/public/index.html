@@ -12,6 +12,18 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="ScoreKar" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <script>
+      // Chrome fires "beforeinstallprompt" when the site can be installed, sometimes before
+      // the app has loaded. Keep it so the in-app "Install" button can open Chrome's popup.
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__installPrompt = e;
+        window.dispatchEvent(new Event('installready'));
+      });
+      if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
+        window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js'); });
+      }
+    </script>
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
       /* These styles make the body full-height */

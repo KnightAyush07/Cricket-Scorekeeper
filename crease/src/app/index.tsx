@@ -1,98 +1,86 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+// Home screen: route "/" (this file is src/app/index.tsx).
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Page } from '@/components/Page';
+import { Button, Txt } from '@/components/ui';
+import { replay } from '@/engine/engine';
+import { useMatches } from '@/store/MatchStore';
+import { fonts, useColors } from '@/theme';
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+export default function Home() {
+  const c = useColors();
+  const { matches, saveError } = useMatches();
+  const list = Object.values(matches).sort((a, b) => b.updated - a.updated);
+  const newMatch = () => router.push('/new');
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
+    <Page>
+      <View style={s.top}>
+        <Txt variant="h1">Crease</Txt>
+        <Button kind="pri" label="New match" onPress={newMatch} />
+      </View>
+      <Txt variant="mute">Ball-by-ball scoring for local cricket. Matches are saved on this phone.</Txt>
+      {saveError && <Txt style={{ color: c.red, marginTop: 8 }}>{saveError}</Txt>}
+      <Txt variant="h2">Matches</Txt>
+
+      {list.length === 0 ? (
+        <View style={[s.empty, { borderColor: c.line }]}>
+          <Stumps />
+          <Txt variant="bold">No matches yet</Txt>
+          <Txt variant="mute" style={{ marginTop: 6, marginBottom: 16, textAlign: 'center' }}>
+            Set up teams and overs, then score every ball.
+          </Txt>
+          <Button kind="pri" label="Score your first match" onPress={newMatch} />
+        </View>
+      ) : (
+        <View style={{ gap: 10, marginTop: 8 }}>
+          {list.map(m => {
+            const S = replay(m), cf = m.config;
+            const score = S.inns.map(I => `${cf.teams[I.bat]} ${I.runs}/${I.wkts}`).join(' · ') || 'Not started';
+            const done = S.phase === 'done';
+            return (
+              <Pressable
+                key={m.id}
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/match/[id]', params: { id: m.id } })}
+                style={({ pressed }) => [s.row, { borderColor: c.line, backgroundColor: c.bg }, pressed && { opacity: 0.7 }]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Txt variant="bold" numberOfLines={1}>{cf.teams[0]} v {cf.teams[1]}</Txt>
+                  <Txt variant="mute">
+                    {S.result ? S.result.text : score} · {cf.overs} overs · {new Date(m.created).toLocaleDateString()}
+                  </Txt>
+                </View>
+                <Text style={[s.tag, done
+                  ? { backgroundColor: c.card, borderColor: c.line, color: c.ink }
+                  : { backgroundColor: c.red, borderColor: c.red, color: '#fff' }]}>
+                  {done ? 'Result' : 'Live'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </Page>
   );
 }
 
-export default function HomeScreen() {
+/** Three stumps and two bails, drawn with plain Views. */
+function Stumps() {
+  const c = useColors();
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <View style={{ width: 120, height: 70, marginBottom: 12 }} accessible={false}>
+      {[40, 57, 74].map(x => <View key={x} style={{ position: 'absolute', left: x, top: 14, width: 6, height: 48, borderRadius: 2, backgroundColor: c.board }} />)}
+      {[38, 60].map(x => <View key={x} style={{ position: 'absolute', left: x, top: 10, width: 22, height: 4, borderRadius: 2, backgroundColor: c.red }} />)}
+      <View style={{ position: 'absolute', left: 0, top: 62, width: 120, height: 6, borderRadius: 3, backgroundColor: c.board, opacity: 0.25 }} />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
+const s = StyleSheet.create({
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 18, paddingBottom: 14 },
+  empty: { alignItems: 'center', paddingVertical: 40, paddingHorizontal: 20, borderWidth: 1, borderStyle: 'dashed', borderRadius: 16, marginTop: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderWidth: 1, borderRadius: 14, minHeight: 64 },
+  tag: { fontFamily: fonts.textBold, fontSize: 13, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 9, borderWidth: 1, overflow: 'hidden' },
 });

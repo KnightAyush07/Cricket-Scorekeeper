@@ -6,3 +6,14 @@ Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
 - [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+
+## Apex Mayhem (bonus racing game)
+
+`public/apex-mayhem.html` is a standalone top-down open-wheel racing game for 1–4 players on one screen, with controller support (Gamepad API).
+
+- Play: open `public/apex-mayhem.html` directly in Chrome, Edge or Firefox, or run `npm run dev` and visit `/apex-mayhem.html`.
+- Controllers: press **A** to join, **Start** to race. Left stick steers, **RT** gas, **LT** brake, **RB** boost.
+- Keyboard: player 1 joins with **Space** (WASD + Left Shift), player 2 with **Right Shift** (arrows + Right Shift or /).
+- Features: 3 tracks, AI opponents, laps, tyre wear, pit stops, boost and slipstream.
+
+All teams, drivers and tracks are fictional.

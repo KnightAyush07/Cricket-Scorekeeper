@@ -1,0 +1,56 @@
+# Crease — cricket scoring app (working name)
+
+## What this is
+A ball-by-ball scoring app for grassroots cricket (local, college, corporate, turf, gully matches), similar in purpose to CricHeroes.
+Long-term money model: organizers pay per tournament + sponsor branding. Players score for free.
+
+## About me (the developer)
+I am a beginner and still learning. For every step:
+1. Explain what we are building and why, in simple language.
+2. Show the folder structure when it changes.
+3. Build ONE feature at a time. Never create many files at once without explaining them.
+4. Explain the important parts of the code.
+5. Run it / test it, and fix errors before moving on.
+6. Tell me exactly what to type or click to see it working on my phone.
+Ask me before big decisions (new libraries, paid services, changing the data model).
+
+## Tech stack (decided)
+- Expo (React Native) + TypeScript — one codebase for Android, iOS and web.
+- Expo Router for navigation.
+- Local storage on the phone first (AsyncStorage). Cloud comes later.
+- Later phases: Supabase (Postgres database, login, realtime live scores).
+Do not add other libraries without asking and explaining why.
+
+## The scoring engine (most important rule)
+`reference/engine.js` is a tested scoring engine from the prototype. `reference/test.js` has 15 passing tests.
+- Port it to TypeScript as `src/engine/` with the SAME logic and keep all tests passing (use Jest).
+- Design: every ball is stored as an EVENT. The score is never stored; it is rebuilt by replaying events.
+  Undo = remove the last event and replay. Keep this design — it makes undo and offline sync reliable.
+- Cricket rules must stay correct (wides, no-balls, byes, leg byes, strike rotation, overs, maidens,
+  no consecutive overs by one bowler, dismissal rules on wides/no-balls, all out at players-1 wickets,
+  targets, results, ties). If you change a rule, add a test for it.
+
+`reference/prototype.html` is the working web prototype. Use it as the reference for screens,
+flow and design. Open it in a browser to see how it behaves.
+
+## Design
+- Look: a cricket ground scoreboard. Board green #0b3b2c, chalk white #f3f7ef, ball red #d7263d accent.
+- Fonts: Barlow Condensed for numbers/headings, Inter for text.
+- Big tap targets (at least 44px; scoring keys about 64px tall) — people score standing at the ground.
+- Support light and dark mode. Clean and simple: no gradients, no clutter.
+
+## Security and quality
+- Validate all input. Never hardcode secrets or API keys — use environment variables (.env, not committed).
+- Handle errors with clear messages for the user.
+- Keep code small, modular and readable.
+
+## Roadmap
+Phase 1 (now): Expo app that does everything the prototype does, saved on the phone.
+Phase 2: Login + cloud sync (Supabase), live public scorecard link anyone can open in a browser.
+Phase 3: Tournaments (fixtures, points table, leaderboards), organizer branding, payments.
+
+## Decision log
+Record important decisions at the bottom of this file with a date.
+- 2026-11-28: Event-sourced scoring engine. Expo + Supabase stack. Organizer-pays model.
+- 2026-11-28: The Expo app lives in the `crease/` folder of the Cricket-Scorekeeper repo (the old React/Vite web app stays at the repo root, untouched). Expo SDK 58, default template (TypeScript + Expo Router, routes in `src/app/`).
+- 2026-11-28: Engine ported to `src/engine/` (types.ts + engine.ts), tests in `src/engine/__tests__/` with Jest via `jest-expo` (Expo's official test preset). Run with `npm test`.

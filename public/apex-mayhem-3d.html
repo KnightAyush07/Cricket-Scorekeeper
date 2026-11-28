@@ -302,12 +302,32 @@ function gridSlot(g){ const d=30+g*36, lat=(g%2===0?-13:13), idx=(T.N-Math.round
 // ---------- 3D scene ----------
 const cv=$("c");
 let renderer=null;
-try{ renderer=new THREE.WebGLRenderer({canvas:cv, antialias:true, powerPreference:"high-performance", logarithmicDepthBuffer:true}); }catch(e){ renderer=null; }
+try{ renderer=new THREE.WebGLRenderer({canvas:cv, antialias:true, powerPreference:"high-performance", logarithmicDepthBuffer:true}); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false; }catch(e){ renderer=null; }
 let dpr=1, vw=1, vh=1, builtFor=null, viewports=[], tvAngle=0;
 const scene=new THREE.Scene();
 const SKY=0xa9cbe6; scene.background=new THREE.Color(SKY); scene.fog=new THREE.Fog(SKY, 2200, 8000);
 const hemi=new THREE.HemisphereLight(0xe8f3ff, 0x40602c, 0.85); scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xfff1dc, 0.85); sun.position.set(-0.6,1,0.4); scene.add(sun);
+const sun=new THREE.DirectionalLight(0xfff1dc, 0.85); sun.position.set(-0.6,1,0.4); scene.add(sun); scene.add(sun.target);
+sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:20,far:2600}); sun.shadow.bias=-0.0006; sun.shadow.normalBias=0.4;
+const hi=()=>settings.graphics===0;
+function applyGraphics(){ if(!renderer) return; renderer.shadowMap.enabled=hi(); sun.castShadow=hi(); scene.traverse(o=>{ if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true); } }); }
+function aimSun(x,z){ sun.target.position.set(x,0,z); sun.position.set(x-560,940,z+380); sun.target.updateMatrixWorld(); if(renderer) renderer.shadowMap.needsUpdate=true; }
+// sky dome with clouds and a ring of distant hills; it follows the camera so it always looks far away
+const skyGroup=new THREE.Group(); scene.add(skyGroup);
+const skyTex=(()=>{ const c=document.createElement("canvas"); c.width=4; c.height=256; const g=c.getContext("2d"); const gr=g.createLinearGradient(0,0,0,256);
+  gr.addColorStop(0,"#3f74b8"); gr.addColorStop(0.42,"#8fb7df"); gr.addColorStop(0.5,"#d7e5f0"); gr.addColorStop(1,"#d7e5f0"); g.fillStyle=gr; g.fillRect(0,0,4,256); return new THREE.CanvasTexture(c); })();
+const skyMat=new THREE.MeshBasicMaterial({map:skyTex, side:THREE.BackSide, fog:false, depthWrite:false});
+const skyDome=new THREE.Mesh(new THREE.SphereGeometry(13000,32,16), skyMat); skyDome.renderOrder=-2; skyGroup.add(skyDome);
+const cloudTex=(()=>{ const c=document.createElement("canvas"); c.width=c.height=128; const g=c.getContext("2d");
+  for(let i=0;i<22;i++){ const x=24+Math.random()*80, y=48+Math.random()*30, r=14+Math.random()*22; const gr=g.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,"rgba(255,255,255,.85)"); gr.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle=gr; g.fillRect(0,0,128,128); }
+  return new THREE.CanvasTexture(c); })();
+const clouds=[]; for(let i=0;i<16;i++){ const m=new THREE.SpriteMaterial({map:cloudTex,fog:false,transparent:true,depthWrite:false,opacity:.9}); const sp=new THREE.Sprite(m);
+  const a=Math.random()*Math.PI*2, r=8000+Math.random()*3000; sp.position.set(Math.cos(a)*r, 1400+Math.random()*2600, Math.sin(a)*r); const sc=3500+Math.random()*3500; sp.scale.set(sc,sc*0.45,1); skyGroup.add(sp); clouds.push(sp); }
+{ const segs=120, pos=[], col=[], idx=[], low=new THREE.Color(0xb9ccd8), top=new THREE.Color(0x6f8f7e);
+  for(let i=0;i<=segs;i++){ const a=i/segs*Math.PI*2, r=11500, h=260+Math.abs(Math.sin(a*3.1)*520+Math.sin(a*7.3+1)*260+Math.sin(a*13.7)*120);
+    pos.push(Math.cos(a)*r,-80,Math.sin(a)*r, Math.cos(a)*r,h,Math.sin(a)*r); col.push(low.r,low.g,low.b, top.r,top.g,top.b); if(i<segs){ const v=i*2; idx.push(v,v+1,v+2, v+1,v+3,v+2); } }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx);
+  const hills=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,fog:false,side:THREE.DoubleSide})); hills.renderOrder=-1; skyGroup.add(hills); skyGroup.userData.hills=hills; }
 const tvCam=new THREE.PerspectiveCamera(48,1,2,14000);
 let T=TRACKS[0], trackGroup=null, gantryLights=[];
 const lam=c=>new THREE.MeshLambertMaterial({color:c});
@@ -329,6 +349,8 @@ rainLines.frustumCulled=false; scene.add(rainLines);
 const SKY_C=new THREE.Color(0xa9cbe6), RAIN_C=new THREE.Color(0x737d86), tmpC=new THREE.Color();
 function weatherVisuals(dt){
   tmpC.copy(SKY_C).lerp(RAIN_C,Math.min(1,rain*0.9+wet*0.2)); scene.background.copy(tmpC); scene.fog.color.copy(tmpC);
+  const gk=1-0.45*rain; skyMat.color.setRGB(gk*0.95,gk*0.97,gk); for(const cl of clouds){ cl.material.color.setScalar(1-0.4*rain); cl.material.opacity=0.85+0.15*rain; }
+  skyGroup.userData.hills.material.color.setScalar(1-0.35*rain);
   scene.fog.far=8000-5200*rain; scene.fog.near=2200-1600*rain;
   sun.intensity=0.85-0.5*rain; hemi.intensity=0.85-0.25*rain;
   asphaltMat.color.setScalar(1-0.42*wet);
@@ -360,7 +382,7 @@ function ribbon(pts, nx, ny, a, b, offA, offB, y, material, closed, uvScale){
     if(k<n-1){ const v=k*2; idx.push(v,v+2,v+1, v+1,v+2,v+3); } }
   if(closed){ const v=(n-1)*2; idx.push(v,0,v+1, v+1,0,1); }
   const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.BufferAttribute(uv,2));
-  g.setIndex(idx); g.computeVertexNormals(); material.side=THREE.DoubleSide; const m=new THREE.Mesh(g,material); trackGroup.add(m); return m;
+  g.setIndex(idx); g.computeVertexNormals(); material.side=THREE.DoubleSide; const m=new THREE.Mesh(g,material); m.receiveShadow=true; trackGroup.add(m); return m;
 }
 function kerb(a,b,off1,off2){ // red/white blocks
   const pos=[], col=[]; const red=new THREE.Color(0xd7332a), white=new THREE.Color(0xf2f2f2);
@@ -369,7 +391,7 @@ function kerb(a,b,off1,off2){ // red/white blocks
     const v=[[p[0]+T.nx[i]*off1,p[1]+T.ny[i]*off1],[p[0]+T.nx[i]*off2,p[1]+T.ny[i]*off2],[q[0]+T.nx[j]*off1,q[1]+T.ny[j]*off1],[q[0]+T.nx[j]*off2,q[1]+T.ny[j]*off2]];
     for(const t of [0,2,1,1,2,3]){ pos.push(v[t][0],0.34,v[t][1]); col.push(c.r,c.g,c.b); } }
   const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(col,3)); g.computeVertexNormals();
-  trackGroup.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})));
+  const km=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})); km.receiveShadow=true; trackGroup.add(km);
 }
 function boxAt(w,h,d,mat,x,y,z,rot){ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); m.rotation.y=rot||0; trackGroup.add(m); return m; }
 function polyNormals(pts){ const n=pts.length, nx=new Float32Array(n), ny=new Float32Array(n);
@@ -380,11 +402,12 @@ function buildScene(){
   trackGroup=new THREE.Group(); builtFor=T; const N=T.N, P=T.pts;
   // ground
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(W+6000,H+6000), new THREE.MeshLambertMaterial({map:grassTex}));
-  ground.rotation.x=-Math.PI/2; ground.position.set(W/2,0,H/2); trackGroup.add(ground);
+  ground.rotation.x=-Math.PI/2; ground.position.set(W/2,0,H/2); ground.receiveShadow=true; trackGroup.add(ground);
   // run-off, asphalt, lines, kerbs
   ribbon(P,T.nx,T.ny,0,N-1,-HW-46,HW+46,0.12,lam(0x3d7d43),true);
   ribbon(P,T.nx,T.ny,0,N-1,-HW,HW,0.25,asphaltMat,true,70);
   const white=lam(0xeef0f2);
+  ribbon(P,T.nx,T.ny,0,N-1,-8,8,0.28,new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.13,depthWrite:false}),true);   // rubbered-in racing line
   ribbon(P,T.nx,T.ny,0,N-1,-HW,-HW+1.6,0.32,white,true); ribbon(P,T.nx,T.ny,0,N-1,HW-1.6,HW,0.32,white,true);
   let i=0; while(i<N){ if(T.k[i]>0.0018){ let j=i; while(j+1<N && T.k[j+1]>0.0018) j++; kerb(i-3,j+3,HW-0.5,HW+7); kerb(i-3,j+3,-HW-7,-HW+0.5); i=j+1; } else i++; }
   // pit lane
@@ -435,16 +458,39 @@ function buildScene(){
       const x=P[j][0]+T.nx[j]*o, z=P[j][1]+T.ny[j]*o;
       const b=new THREE.Mesh(boardG,boardMat(m)); b.position.set(x,8,z); b.rotation.y=-T.ang[j]; trackGroup.add(b);
       const pst=new THREE.Mesh(postG,postM); pst.position.set(x,2,z); trackGroup.add(pst); }); }
+  if(hi()){
+    // catch fence on top of the armco
+    const fenceTex=canvasTex(32,32,(g,w,h)=>{ g.clearRect(0,0,w,h); g.strokeStyle="rgba(60,66,72,.9)"; g.lineWidth=2; g.beginPath(); g.moveTo(0,0); g.lineTo(w,h); g.moveTo(w,0); g.lineTo(0,h); g.stroke(); });
+    const fenceM=new THREE.MeshBasicMaterial({map:fenceTex,transparent:true,alphaTest:0.3,side:THREE.DoubleSide});
+    for(const side of [-1,1]){ const pos=[], uv=[], idx=[]; let d=0;
+      for(let k=0;k<=N;k++){ const i=k%N, o=wallAt(i,side)+2.2, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side; pos.push(x,4.5,z, x,13,z); uv.push(d/6,0, d/6,1.4); d+=S; if(k<N){ const v=k*2; idx.push(v,v+2,v+1, v+1,v+2,v+3); } }
+      const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); trackGroup.add(new THREE.Mesh(g,fenceM)); }
+    // tyre walls on the outside of corners
+    const spotsT=[]; for(let i=0;i<N;i+=2){ const ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S); if(Math.abs(ks)<0.0018||i>=T.pitIn-20||i<=PIT_AFTER+20) continue;
+      const side=-(Math.sign(ks)), o=wallAt(i,side)-2.6; spotsT.push([P[i][0]+T.nx[i]*o*side, P[i][1]+T.ny[i]*o*side]); }
+    const tyreM=new THREE.InstancedMesh(new THREE.CylinderGeometry(2.3,2.3,4.4,10),lam(0x18191b),spotsT.length*2), tm=new THREE.Matrix4();
+    spotsT.forEach(([x,z],k)=>{ tm.makeTranslation(x,2.2,z); tyreM.setMatrixAt(k*2,tm); tm.makeTranslation(x,5,z); tyreM.setMatrixAt(k*2+1,tm); }); trackGroup.add(tyreM);
+    // sponsor boards (fictional brands) along the straights, facing the track
+    const brands=[["TURBO TEA","#ff7a2f","#111"],["NOODLE FUEL","#f72585","#fff"],["GRANDMA'S GRIP","#8ac926","#111"],["TOFU TELECOM","#efe7d2","#2a9d8f"],["WOBBLY WATCHES","#3a86ff","#fff"],["BANANA BANK","#ffd60a","#111"],["CHAOS COLA","#9b5de5","#fff"],["RUSTY SPANNER TOOLS","#b9c4cc","#c1272d"]];
+    const brandMats=brands.map(([t,bg,fg])=>new THREE.MeshBasicMaterial({map:canvasTex(512,52,(g,w,h)=>{ g.fillStyle=bg; g.fillRect(0,0,w,h); g.fillStyle=fg; g.font="bold 34px sans-serif"; g.textAlign="center"; g.textBaseline="middle"; g.fillText(t,w/2,h/2+1); })}));
+    const boardGeo=new THREE.PlaneGeometry(72,7.2); let bi=0;
+    for(let i=10;i<N;i+=46){ if(i>=T.pitIn-14||i<=PIT_AFTER+14) continue; const ks=Math.abs(wrapA(T.ang[(i+6)%N]-T.ang[(i-6+N)%N]))/(12*S); if(ks>0.0009) continue;
+      for(const side of [-1,1]){ if((i/46+side)&1) continue; const o=wallAt(i,side)+1, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side;
+        const b=new THREE.Mesh(boardGeo,brandMats[bi++%brandMats.length]); b.position.set(x,3.9,z); b.rotation.y=Math.atan2(-side*T.nx[i],-side*T.ny[i]); trackGroup.add(b); } }
+    // marshal posts behind the barrier
+    const postMat=lam(0xff8a1f); for(let i=150;i<N;i+=420){ if(i>=T.pitIn-30||i<=PIT_AFTER+30) continue; const side=(i/420|0)%2?1:-1, o=wallAt(i,side)+12;
+      boxAt(7,7,7,postMat,P[i][0]+T.nx[i]*o*side,3.5,P[i][1]+T.ny[i]*o*side,-T.ang[i]); }
+  }
   // trees, kept well away from the track
   const trunkG=new THREE.CylinderGeometry(2,2.6,12,6), crownG=new THREE.ConeGeometry(14,38,7);
   const spots=[]; let tries=0;
-  while(spots.length<1100 && tries<16000){ tries++; const x=-600+Math.random()*(W+1200), z=-600+Math.random()*(H+1200);
+  while(spots.length<(hi()?1100:400) && tries<16000){ tries++; const x=-600+Math.random()*(W+1200), z=-600+Math.random()*(H+1200);
     let ok=true; for(let k=0;k<N;k+=3){ const dx=P[k][0]-x, dz=P[k][1]-z; if(dx*dx+dz*dz<(HW+120)**2){ ok=false; break; } }
     if(ok) for(const q of pit){ const dx=q[0]-x, dz=q[1]-z; if(dx*dx+dz*dz<160*160){ ok=false; break; } }
     if(ok) spots.push([x,z,0.7+Math.random()*0.7]); }
   const trunks=new THREE.InstancedMesh(trunkG,lam(0x5a4030),spots.length), crowns=new THREE.InstancedMesh(crownG,lam(0x24572a),spots.length), mtx=new THREE.Matrix4();
   spots.forEach(([x,z,s],k)=>{ mtx.makeScale(s,s,s).setPosition(x,6*s,z); trunks.setMatrixAt(k,mtx); mtx.makeScale(s,s,s).setPosition(x,(12+19)*s,z); crowns.setMatrixAt(k,mtx); });
-  trackGroup.add(trunks); trackGroup.add(crowns);
+  crowns.castShadow=trunks.castShadow=true; trackGroup.add(trunks); trackGroup.add(crowns);
   scene.add(trackGroup);
   for(const [c,m] of carMeshes){ scene.remove(m); } carMeshes.clear();
   buildMinimap();
@@ -461,17 +507,26 @@ const G={ chassis:new THREE.BoxGeometry(24,3.2,6), nose:new THREE.BoxGeometry(13
   ringF:new THREE.TorusGeometry(2.45,0.32,6,18), ringR:new THREE.TorusGeometry(2.6,0.34,6,18),
   steer:new THREE.TorusGeometry(0.95,0.16,6,18).rotateY(Math.PI/2), steerHub:new THREE.BoxGeometry(0.25,0.6,1.1), mirror:new THREE.BoxGeometry(0.8,1,2.2),
   tcam:new THREE.BoxGeometry(0.7,0.55,3), tcamPost:new THREE.BoxGeometry(0.5,1.2,0.5),
+  noseCone:new THREE.CylinderGeometry(0.9,1.8,14,14).rotateZ(-Math.PI/2).scale(1,0.75,1),
+  podR:new THREE.CylinderGeometry(1.9,1.2,11,16).rotateZ(-Math.PI/2).scale(1,0.85,1.35),
+  engine:new THREE.CylinderGeometry(2.3,0.7,15,14).rotateZ(-Math.PI/2).scale(1,1.1,0.8),
+  fin:new THREE.BoxGeometry(9,2.6,0.25), fwing2:new THREE.BoxGeometry(2.4,0.4,16.5), rlight:new THREE.BoxGeometry(0.5,1,1.6),
+  numPlate:new THREE.PlaneGeometry(3.4,2.4).rotateX(-Math.PI/2).rotateY(-Math.PI/2),
   shadow:new THREE.PlaneGeometry(36,20).rotateX(-Math.PI/2), marker:new THREE.ConeGeometry(2,4,10).rotateX(Math.PI) };
 const M={ dark:std(0x17191c,0.6,0.2), rubber:lam(0x101010), rim:std(0x2b2f33,0.3,0.7), shadow:new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.32,depthWrite:false}),
-  cmp:{S:new THREE.MeshBasicMaterial({color:0xe5402f}), M:new THREE.MeshBasicMaterial({color:0xffd60a}), H:new THREE.MeshBasicMaterial({color:0xeef2f4})} };
+  cmp:{S:new THREE.MeshBasicMaterial({color:0xe5402f}), M:new THREE.MeshBasicMaterial({color:0xffd60a}), H:new THREE.MeshBasicMaterial({color:0xeef2f4}), I:new THREE.MeshBasicMaterial({color:0x3ddc84}), W:new THREE.MeshBasicMaterial({color:0x3a86ff})} };
+const NUMS=[3,17,5,28,11,22,8,31,14,27,6,19,9,33,2,24]; const numMats={};
+function numMat(n){ if(!numMats[n]) numMats[n]=new THREE.MeshBasicMaterial({transparent:true,alphaTest:0.4,map:canvasTex(96,64,(g,w,h)=>{ g.font="bold 48px sans-serif"; g.textAlign="center"; g.textBaseline="middle"; g.lineWidth=6; g.strokeStyle="#111"; g.strokeText(n,w/2,h/2+2); g.fillStyle="#fff"; g.fillText(n,w/2,h/2+2); })}); return numMats[n]; }
 const teamMats=new Map();
 function tMat(hex){ if(!teamMats.has(hex)) teamMats.set(hex, std(new THREE.Color(hex).getHex(),0.35,0.35)); return teamMats.get(hex); }
 function makeCarMesh(c){
   const g=new THREE.Group(), t=c.team, paint=tMat(t.color), wing=tMat(t.wing), helm=tMat(t.helmet);
   const add=(geo,mat,x,y,z,parent)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); (parent||g).add(m); return m; };
-  add(G.floor,M.dark,0,1.3,0); add(G.chassis,paint,1,3.4,0); add(G.nose,paint,15,2.7,0);
-  g.userData.fw=add(G.fwing,wing,21.5,1.1,0); add(G.plate,wing,21.5,1.8,8.9); add(G.plate,wing,21.5,1.8,-8.9);
-  add(G.pod,paint,-2,3,0); add(G.cover,paint,-8,5.6,0); add(G.airbox,M.dark,-2,7.2,0);
+  add(G.floor,M.dark,0,1.3,0); add(G.chassis,paint,1,3.4,0); add(G.noseCone,paint,15,2.7,0);
+  add(G.numPlate,numMat(NUMS[DRIVERS.indexOf(c.driver)]||1),11.5,3.95,0);
+  g.userData.fw=add(G.fwing,wing,21.5,1.1,0); g.userData.fw2=add(G.fwing2,paint,20.3,1.8,0); add(G.plate,wing,21.5,1.8,8.9); add(G.plate,wing,21.5,1.8,-8.9);
+  add(G.podR,paint,-1.5,3,4.6); add(G.podR,paint,-1.5,3,-4.6); add(G.engine,paint,-7,5.3,0); add(G.fin,paint,-11,7.4,0); add(G.airbox,M.dark,-2,7.2,0);
+  const rl=add(G.rlight,new THREE.MeshBasicMaterial({color:0x330606}),-16.2,3.3,0); g.userData.rl=rl;
   add(G.rwing,wing,-15,9.2,0); add(G.rwing,wing,-13.4,7.8,0); add(G.rplate,wing,-14.5,7.6,6.9); add(G.rplate,wing,-14.5,7.6,-6.9); add(G.pillar,M.dark,-13.6,5.6,0);
   add(G.helmet,helm,1.5,5.8,0);
   const halo=add(G.halo,M.dark,1.3,8.1,0); halo.scale.set(1,1,0.9); add(G.haloPost,M.dark,4.15,6.4,0);
@@ -490,6 +545,8 @@ function makeCarMesh(c){
   g.userData.sw=sw;
   const spray=new THREE.Sprite(new THREE.SpriteMaterial({map:sprayTex,transparent:true,opacity:0,depthWrite:false})); spray.position.set(-24,4,0); spray.scale.set(26,12,1); g.add(spray); g.userData.spray=spray;
   g.userData.wheels=wheels; g.userData.spin=0; g.userData.compound=c.compound;
+  g.traverse(o=>{ if(o.isMesh && o.geometry!==G.shadow && o!==g.userData.marker) o.castShadow=true; });
+  g.userData.blob=g.children.find(o=>o.geometry===G.shadow);
   g.scale.setScalar(0.75); scene.add(g); carMeshes.set(c,g); return g;
 }
 function syncCars(dt){
@@ -500,6 +557,9 @@ function syncCars(dt){
     if(m.userData.compound!==c.compound){ m.userData.compound=c.compound; for(const w of m.userData.wheels) w.ring.material=M.cmp[c.compound]; }
     m.userData.sw.rotation.x=(c.input.steer||0)*1.7;
     m.visible=!c.hidden;
+    { const harvesting=(c.input.brake||0)>0.2 && Math.hypot(c.vx,c.vy)>60, flash=(performance.now()/125|0)%2===0;
+      m.userData.rl.material.color.setHex(wet>0.2 ? 0xff2a1a : (harvesting&&flash ? 0xff2a1a : 0x330606)); }
+    m.userData.fw2.visible=c.damage<0.6; if(m.userData.blob) m.userData.blob.visible=!hi();
     const fw=m.userData.fw; fw.visible=c.damage<0.85; fw.rotation.z=c.damage>=0.3?-0.3*c.damage:0; fw.position.y=1.1-0.7*c.damage;
     const spd=Math.hypot(c.vx,c.vy), sOp=Math.min(1,spd/250)*Math.max(wet-0.1,0)*0.9; m.userData.spray.material.opacity=sOp; m.userData.spray.scale.set(24+spd*0.06,10+spd*0.03,1);
     for(const w of m.userData.wheels){ w.spin.rotation.z=m.userData.spin; if(w.front) w.pivot.rotation.y=-(c.input.steer||0)*0.38; w.ring.visible=real()&&session!=="demo"; }
@@ -562,17 +622,18 @@ function render(dt){
     const y=vh-vp.y-vp.h; renderer.setViewport(vp.x,y,vp.w,vp.h); renderer.setScissor(vp.x,y,vp.w,vp.h);
     let cam=tvCam;
     if(vp.player){ const c=cars.find(c=>c.player===vp.player); if(!vp.player.cam) vp.player.cam=new THREE.PerspectiveCamera(66,1,1,14000);
-      cam=vp.player.cam; if(c) placeCam(cam,c,vp.player.camMode||0,dt,vp.w/vp.h); }
+      cam=vp.player.cam; if(c) placeCam(cam,c,vp.player.camMode??1,dt,vp.w/vp.h); }
     else placeTv(cam,dt,vp.w/vp.h);
-    rainLines.position.copy(cam.position);
+    rainLines.position.copy(cam.position); skyGroup.position.copy(cam.position);
+    { const fc=(vp.player&&cars.find(c=>c.player===vp.player))||standings(false)[0]; if(fc) aimSun(fc.x,fc.y); }
     renderer.render(scene,cam);
     // rear-view mirror strip for the on-car cameras
     const c=vp.player&&cars.find(c=>c.player===vp.player);
-    if(c && (vp.player.camMode||0)<=3 && vp.mir){ const r=vp.mir, my=vh-(vp.y+r.y)-r.h;
+    if(c && (vp.player.camMode??1)<=3 && vp.mir){ const r=vp.mir, my=vh-(vp.y+r.y)-r.h;
       if(!vp.player.rear) vp.player.rear=new THREE.PerspectiveCamera(42,1,1,6000);
       const rc=vp.player.rear, fx=Math.cos(c.h), fz=Math.sin(c.h);
       rc.position.set(c.x-fx*13,6,c.y-fz*13); rc.lookAt(c.x-fx*300,3,c.y-fz*300); rc.aspect=r.w/r.h; rc.updateProjectionMatrix();
-      rainLines.position.copy(rc.position);
+      rainLines.position.copy(rc.position); skyGroup.position.copy(rc.position);
       renderer.setViewport(vp.x+r.x,my,r.w,r.h); renderer.setScissor(vp.x+r.x,my,r.w,r.h); renderer.render(scene,rc); }
   }
   renderer.setScissorTest(false);
@@ -580,7 +641,7 @@ function render(dt){
   const L=$("lights"); const show=state==="countdown"||(state==="race"&&session==="race"&&raceTime<1);
   L.hidden=!show; if(show) [...L.children].forEach((d,i)=>d.className=state==="race"?"go":i<lit?"on":"");
 }
-function toggleCam(device,dir=1){ const p=playerFor(device); if(!p) return; p.camMode=((p.camMode||0)+dir+CAM_NAMES.length)%CAM_NAMES.length; toast("P"+(players.indexOf(p)+1)+": "+CAM_NAMES[p.camMode]); }
+function toggleCam(device,dir=1){ const p=playerFor(device); if(!p) return; p.camMode=((p.camMode??1)+dir+CAM_NAMES.length)%CAM_NAMES.length; toast("P"+(players.indexOf(p)+1)+": "+CAM_NAMES[p.camMode]); }
 
 // ---------- minimap ----------
 const mini=$("mini"), mctx=mini.getContext("2d"); let miniBase=null, miniS=1, miniOx=0, miniOy=0;
@@ -678,12 +739,13 @@ const SETTINGS = [
   {key:"quali", label:"Qualifying", hot:"U", vals:["On","Off"]},
   {key:"weather", label:"Weather",  hot:"E", vals:["Dry","Wet","Changing"]},
   {key:"incidents", label:"Incidents", hot:"I", vals:["On","Off"]},
+  {key:"graphics", label:"Graphics", hot:"N", vals:["High","Low"]},
 ];
 const LEVELS = [{lo:.78,hi:.85},{lo:.86,hi:.93},{lo:.93,hi:.99}];
 
 // ---------- game state ----------
 let state="lobby";
-const settings={mode:0, track:0, laps:0, ai:3, level:1, rules:0, quali:0, weather:0, incidents:0};
+const settings={mode:0, track:0, laps:0, ai:3, level:1, rules:0, quali:0, weather:0, incidents:0, graphics:0};
 const val=k=>SETTINGS.find(s=>s.key===k).vals[settings[k]];
 const real=()=>settings.rules===0;
 let selSetting=0;
@@ -738,6 +800,7 @@ function cycle(key,dir=1){
   const s=SETTINGS.find(s=>s.key===key); if(key==="track" && settings.mode===1) return;
   settings[key]=(settings[key]+dir+s.vals.length)%s.vals.length;
   if(key==="track"){ T=TRACKS[settings.track]; resize(); setupDemo(); }
+  if(key==="graphics"){ applyGraphics(); builtFor=null; resize(); setupDemo(); }
   if(key==="mode" && settings.mode===1 && settings.track!==0){ settings.track=0; T=TRACKS[0]; resize(); setupDemo(); }
   beep(440,.04); renderLobby(); }
 const nextCompound=c=>CORDER[(CORDER.indexOf(c)+1)%CORDER.length];
@@ -1118,7 +1181,7 @@ function updateHud(dt){
       else if(c.tow) s="Tow";
       else if(!Q&&needsSecond(c)) s="Pit stop required – use 2 tyre compounds · next: "+COMPOUNDS[c.nextTyre].name+" ("+tyreKey(h.p)+")";
       else if(c.tyre<25) s="Tyres gone – box, box!";
-      h.status.textContent=s; h.mirror.hidden=(h.p.camMode||0)>3; }
+      h.status.textContent=s; h.mirror.hidden=(h.p.camMode??1)>3; }
   }
   if(towerTimer<=0){ towerTimer=0.25; const leader=st[0];
     if(Q){ const left=QUALI_TIME-raceTime; $("towerLap").textContent=left>0?"Q "+Math.floor(left/60)+":"+String(Math.floor(left%60)).padStart(2,"0"):"Flag"; }
@@ -1329,7 +1392,7 @@ function checkEnd(){
 // test hook (used for automated checks; harmless in play)
 window.__apex={TRACKS, step, get cars(){return cars;}, setupDemo, useTrack:i=>{settings.track=i;T=TRACKS[i];resize();setupDemo();}, STEP, HW, PHW, S};
 
-setState("lobby"); resize(); setupDemo(); renderLobby(); setSound(false);
+applyGraphics(); setState("lobby"); resize(); setupDemo(); renderLobby(); setSound(false);
 requestAnimationFrame(frame);
 </script>
 </body></html>

@@ -6,7 +6,7 @@ import { Page } from '@/components/Page';
 import { BRAND } from '@/brand';
 import { AppLogo, TeamLogo } from '@/components/TeamLogo';
 import { Button, Txt } from '@/components/ui';
-import { replay } from '@/engine/engine';
+import { matchSummary } from '@/lib/match';
 import { sportOf } from '@/sports';
 import { useMatches } from '@/store/MatchStore';
 import { fonts, useColors } from '@/theme';
@@ -44,9 +44,7 @@ export default function Home() {
       ) : (
         <View style={{ gap: 10, marginTop: 8 }}>
           {list.map(m => {
-            const S = replay(m), cf = m.config;
-            const score = S.inns.map(I => `${cf.teams[I.bat]} ${I.runs}/${I.wkts}`).join(' · ') || 'Not started';
-            const done = S.phase === 'done';
+            const cf = m.config, { line, detail, done } = matchSummary(m);
             return (
               <Pressable
                 key={m.id}
@@ -63,7 +61,7 @@ export default function Home() {
                 <View style={{ flex: 1 }}>
                   <Txt variant="bold" numberOfLines={1}>{cf.teams[0]} v {cf.teams[1]}</Txt>
                   <Txt variant="mute">
-                    {sportOf(m).icon} {S.result ? S.result.text : score} · {cf.overs} overs · {new Date(m.created).toLocaleDateString()}
+                    {sportOf(m).icon} {line} · {detail} · {new Date(m.created).toLocaleDateString()}
                   </Txt>
                 </View>
                 <Text style={[s.tag, done

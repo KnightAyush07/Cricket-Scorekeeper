@@ -11,7 +11,7 @@ export interface Sport {
 
 export const SPORTS: Sport[] = [
   { id: 'cricket', name: 'Cricket', icon: '🏏', ready: true },
-  { id: 'kabaddi', name: 'Kabaddi', icon: '🤼', ready: false },
+  { id: 'kabaddi', name: 'Kabaddi', icon: '🤼', ready: true },
   { id: 'volleyball', name: 'Volleyball', icon: '🏐', ready: false },
   { id: 'football', name: 'Football', icon: '⚽', ready: false },
 ];

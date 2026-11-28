@@ -50,7 +50,7 @@ flow and design. Open it in a browser to see how it behaves.
 
 ## Roadmap
 Phase 1 (done): Expo app that does everything the prototype does, saved on the phone.
-Phase 1b (now): multi-sport structure (`src/sports.ts`), then Kabaddi, Volleyball, Football; Hindi language.
+Phase 1b (now): multi-sport structure (`src/sports.ts`). Kabaddi done. Next: Volleyball, Football; Hindi language; kabaddi player names.
 Phase 2: Login + cloud sync (Supabase), live public scorecard link anyone can open in a browser.
 Phase 3: Tournaments (fixtures, points table, leaderboards), organizer branding, payments.
 
@@ -65,3 +65,4 @@ Record important decisions at the bottom of this file with a date.
 - 2026-11-28: Renamed to ScoreKaro and went multi-sport (user's decision after research: one app, sport by sport; Kabaddi next). New "SK" logo. Matches now have `sport` (missing = cricket). App id changed to `com.knightayush.scorekar` before the first APK. Expo slug stays `crease` (linked EAS project @knight_ayush/crease) and storage keys stay `crease.*` so saved matches are kept. Website subdomain not renamed yet (only 3 renames allowed) — wait for the final name.
 - 2026-11-28: Final name ScoreKar (ScoreKaro was taken). App id `com.knightayush.scorekar` (set before the first APK).
 - 2026-11-28: Colours changed to navy + saffron (user chose option A of 3 for an India-friendly look). Logo and brand kit regenerated. Primary buttons are saffron with dark text; the Out key and Delete use red ('danger').
+- 2026-11-28: Kabaddi added (standard rules, team-level scoring, no player names yet): engine `src/sports/kabaddi/engine.ts` (event-sourced like cricket, 13 tests), screen `src/components/kabaddi/KabaddiMatch.tsx`. Rules: touch points + revival, bonus only with 6+ defenders, tackle +1, super tackle +2 at 3 or fewer defenders, all out +2 with full revival, do-or-die (setting), line outs, 2 halves with start/pause clock. `StoredMatch` is now a union (`CricketStored | KabaddiStored`, check `isKabaddi(m)`); store has `kabaddiAct`.

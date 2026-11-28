@@ -1,7 +1,10 @@
 import { expect, test } from '@jest/globals';
 
 import { add } from '@/engine/engine';
-import { clean, createMatch, shareText, validateSetup, type SetupInput } from '../match';
+import { add as kabaddiAdd } from '@/sports/kabaddi/engine';
+import {
+  clean, createKabaddiMatch, createMatch, matchShareText, matchSummary, shareText, validateKabaddiSetup, validateSetup, type SetupInput,
+} from '../match';
 
 const base: SetupInput = { teamA: 'Tigers', teamB: 'Lions', overs: '10', players: '11', maxOvers: '', tossTeam: 0, decision: 'bat' };
 
@@ -42,4 +45,19 @@ test('share text lists score, batters and bowlers', () => {
     'Tigers: 4/1 (0.2 ov)', '  A 4 (2) b X', '  B 0* (0)', '  Extras 0', '  X 0.2-0-4-1', '',
     'Scored with ScoreKar',
   ].join('\n'));
+});
+
+test('kabaddi setup: checks, who raids first, summary and share text', () => {
+  const k = { teamA: 'Tigers', teamB: 'Lions', players: '7', halfMinutes: '20', tossTeam: 1, decision: 'raid' as const, doOrDie: true };
+  expect(validateKabaddiSetup(k)).toBe(null);
+  expect(validateKabaddiSetup({ ...k, players: '8' })).toBe('Players on court must be 3 to 7.');
+  expect(validateKabaddiSetup({ ...k, halfMinutes: '0' })).toBe('Minutes per half must be a whole number from 1 to 30.');
+  expect(createKabaddiMatch(k).config.firstRaid).toBe(1);                          // toss winner raids
+  expect(createKabaddiMatch({ ...k, decision: 'court' }).config.firstRaid).toBe(0); // other team raids
+  const m = createKabaddiMatch({ ...k, tossTeam: 0 });
+  expect(m.sport).toBe('kabaddi');
+  kabaddiAdd(m, { type: 'raid', touch: 2, bonus: true, tackled: false });
+  expect(matchSummary(m).line).toBe('Tigers 3 – 0 Lions');
+  expect(matchShareText(m)).toContain('Tigers 3 – 0 Lions');
+  expect(matchShareText(m).endsWith('Scored with ScoreKar')).toBe(true);
 });

@@ -5,7 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { add, replay } from '@/engine/engine';
 import type { MatchEvent } from '@/engine/types';
-import { clean, type StoredMatch } from '@/lib/match';
+import { clean, isKabaddi, type CricketStored, type KabaddiStored, type StoredMatch } from '@/lib/match';
+import { add as kabaddiAdd, type KabaddiEvent } from '@/sports/kabaddi/engine';
 import { isLogoData } from '@/lib/pickLogo';
 
 const KEY = 'crease.v1';
@@ -63,8 +64,10 @@ interface MatchStoreValue {
   /** Save a picked logo; resolves to its id, or null if saving failed. */
   saveLogo(uri: string): Promise<string | null>;
   addMatch(m: StoredMatch): void;
-  /** Validate with the engine and record the event. Returns error text or null. */
+  /** Cricket: validate with the engine and record the event. Returns error text or null. */
   act(id: string, e: MatchEvent): string | null;
+  /** Kabaddi: same, with the kabaddi engine. */
+  kabaddiAct(id: string, e: KabaddiEvent): string | null;
   undo(id: string): void;
   deleteMatch(id: string): void;
 }
@@ -132,8 +135,8 @@ export function MatchStoreProvider({ children }: { children: ReactNode }) {
 
   const act = useCallback((id: string, e: MatchEvent): string | null => {
     const s = ref.current, m = s.matches[id];
-    if (!m) return 'Match not found.';
-    const copy: StoredMatch = { ...m, events: [...m.events] }; // never change React state in place
+    if (!m || isKabaddi(m)) return 'Match not found.';
+    const copy: CricketStored = { ...m, events: [...m.events] }; // never change React state in place
     const err = add(copy, e);
     if (err) return err;
     copy.updated = Date.now();
@@ -153,10 +156,22 @@ export function MatchStoreProvider({ children }: { children: ReactNode }) {
     return null;
   }, [update]);
 
+  const kabaddiAct = useCallback((id: string, e: KabaddiEvent): string | null => {
+    const s = ref.current, m = s.matches[id];
+    if (!m || !isKabaddi(m)) return 'Match not found.';
+    const copy: KabaddiStored = { ...m, events: [...m.events] };
+    const err = kabaddiAdd(copy, e);
+    if (err) return err;
+    copy.updated = Date.now();
+    update({ ...s, matches: { ...s.matches, [id]: copy } });
+    return null;
+  }, [update]);
+
   const undo = useCallback((id: string) => {
     const s = ref.current, m = s.matches[id];
     if (!m || !m.events.length) return;
-    const copy = { ...m, events: m.events.slice(0, -1), updated: Date.now() };
+    // Same for every sport: drop the last event.
+    const copy = { ...m, events: m.events.slice(0, -1), updated: Date.now() } as StoredMatch;
     update({ ...s, matches: { ...s.matches, [id]: copy } });
   }, [update]);
 
@@ -168,8 +183,8 @@ export function MatchStoreProvider({ children }: { children: ReactNode }) {
   }, [update]);
 
   const value = useMemo(
-    () => ({ ready, matches: store.matches, teams: store.teams, saveError, logo, teamLogo, saveLogo, addMatch, act, undo, deleteMatch }),
-    [ready, store, saveError, logo, teamLogo, saveLogo, addMatch, act, undo, deleteMatch],
+    () => ({ ready, matches: store.matches, teams: store.teams, saveError, logo, teamLogo, saveLogo, addMatch, act, kabaddiAct, undo, deleteMatch }),
+    [ready, store, saveError, logo, teamLogo, saveLogo, addMatch, act, kabaddiAct, undo, deleteMatch],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

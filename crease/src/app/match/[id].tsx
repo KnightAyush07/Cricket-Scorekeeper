@@ -6,11 +6,12 @@ import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Board, OverChips, PlayersBox } from '@/components/match/Board';
 import { Scorecard } from '@/components/match/Scorecard';
 import { MoreSheet, NameSheet, OpenersSheet, WicketSheet } from '@/components/match/sheets';
+import { KabaddiMatch } from '@/components/kabaddi/KabaddiMatch';
 import { Page } from '@/components/Page';
 import { Button, Sheet, Txt, useToast } from '@/components/ui';
 import { replay } from '@/engine/engine';
 import type { Extra, Innings, MatchEvent } from '@/engine/types';
-import { shareText } from '@/lib/match';
+import { isKabaddi, shareText } from '@/lib/match';
 import { useMatches } from '@/store/MatchStore';
 import { fonts, useColors } from '@/theme';
 
@@ -42,6 +43,8 @@ export default function MatchScreen() {
       </Page>
     );
   }
+  // Each sport has its own match screen; this file is the cricket one.
+  if (isKabaddi(m)) return <KabaddiMatch m={m} />;
 
   const S = replay(m), cf = m.config;
   const logos: [string | null, string | null] = [store.logo(m.logos?.[0]), store.logo(m.logos?.[1])];

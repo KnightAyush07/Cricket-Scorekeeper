@@ -1,4 +1,4 @@
-# ScoreKaro — multi-sport scoring app (name may change later)
+# ScoreKar — multi-sport scoring app
 
 ## What this is
 A free scoring app for grassroots sports in rural and urban India (local, college, corporate, turf, gully matches).
@@ -61,4 +61,5 @@ Record important decisions at the bottom of this file with a date.
 - 2026-11-28: Built all of Phase 1's screens in one round (user's choice): Home, New match, Match (Scoring + Scorecard tabs), sheets for openers / wicket / new batter / new bowler / more. Matches saved with AsyncStorage (key `crease.v1`, same shape as the prototype's localStorage). Added libraries: `@react-native-async-storage/async-storage`, `@expo-google-fonts/barlow-condensed`, `@expo-google-fonts/inter` (approved). Share uses React Native's built-in Share sheet instead of the prototype's copy box.
 - 2026-11-28: Crease logo (stumps + red bails on board green) generated as app icon, Android adaptive icon, splash and favicon. Team logos added (user approved): `expo-image-picker` + `expo-image-manipulator` (crop to square, 192px JPEG). Each logo is stored under its own AsyncStorage key `crease.logo.<id>`; matches store only logo ids (`StoredMatch.logos`), and the last logo per team name is remembered (`teamLogos`).
 - 2026-11-28: Deployment: website via EAS Hosting (`npm run deploy:web`, web output "single"), Android APK via EAS Build (`npm run build:apk`, eas.json "preview" profile). App id `com.knightayush.crease`. Steps in DEPLOY.md.
-- 2026-11-28: Renamed to ScoreKaro and went multi-sport (user's decision after research: one app, sport by sport; Kabaddi next). New "SK" logo. Matches now have `sport` (missing = cricket). App id changed to `com.knightayush.scorekaro` before the first APK. Expo slug stays `crease` (linked EAS project @knight_ayush/crease) and storage keys stay `crease.*` so saved matches are kept. Website subdomain not renamed yet (only 3 renames allowed) — wait for the final name.
+- 2026-11-28: Renamed to ScoreKaro and went multi-sport (user's decision after research: one app, sport by sport; Kabaddi next). New "SK" logo. Matches now have `sport` (missing = cricket). App id changed to `com.knightayush.scorekar` before the first APK. Expo slug stays `crease` (linked EAS project @knight_ayush/crease) and storage keys stay `crease.*` so saved matches are kept. Website subdomain not renamed yet (only 3 renames allowed) — wait for the final name.
+- 2026-11-28: Final name ScoreKar (ScoreKaro was taken). App id `com.knightayush.scorekar` (set before the first APK).

@@ -1,4 +1,4 @@
-# Publishing ScoreKaro
+# Publishing ScoreKar
 
 Both are free to start. You need a free Expo account: https://expo.dev/signup
 Run every command in a terminal inside the `crease` folder.
@@ -26,4 +26,4 @@ Run every command in a terminal inside the `crease` folder.
 ## Later: Google Play Store
 - Needs a Google Play developer account ($25 one-time), a privacy policy and store screenshots.
 - Build with `npx eas-cli@latest build --platform android --profile production` (creates an .aab for the store).
-- The app id is `com.knightayush.scorekaro` (in app.json). It cannot change after the first Play Store upload.
+- The app id is `com.knightayush.scorekar` (in app.json). It cannot change after the first Play Store upload.

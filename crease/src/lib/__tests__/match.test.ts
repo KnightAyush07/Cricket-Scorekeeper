@@ -40,6 +40,6 @@ test('share text lists score, batters and bowlers', () => {
   expect(shareText(m)).toBe([
     'Tigers v Lions (1 overs)', '',
     'Tigers: 4/1 (0.2 ov)', '  A 4 (2) b X', '  B 0* (0)', '  Extras 0', '  X 0.2-0-4-1', '',
-    'Scored with ScoreKaro',
+    'Scored with ScoreKar',
   ].join('\n'));
 });

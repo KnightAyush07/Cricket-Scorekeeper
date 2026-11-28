@@ -164,7 +164,7 @@ body.menu #mini{display:none}
 
         <h2>Controls</h2>
         <div class="help">
-          <div><b>Controller</b><br>Left stick steer · <kbd>RT</kbd>/<kbd>A</kbd> gas · <kbd>LT</kbd>/<kbd>X</kbd> brake · <kbd>RB</kbd> battery boost · <kbd>Y</kbd> camera · <kbd>LB</kbd> change tyre · <kbd>Start</kbd> pause<br>Menu: D-pad ↑↓ pick a setting, ←→ change it; stick ←→ changes your driver</div>
+          <div><b>Controller</b><br>Left stick steer · <kbd>RT</kbd>/<kbd>A</kbd> gas · <kbd>LT</kbd>/<kbd>X</kbd> brake · <kbd>RB</kbd> battery boost · <kbd>Y</kbd> camera (driver view, onboard, chase) · <kbd>LB</kbd> change tyre · <kbd>Start</kbd> pause<br>Menu: D-pad ↑↓ pick a setting, ←→ change it; stick ←→ changes your driver</div>
           <div><b>Keyboard 1</b> (join <kbd>Space</kbd>)<br><kbd>W A S D</kbd> drive · <kbd>Left Shift</kbd> boost · <kbd>Q</kbd> change tyre · <kbd>C</kbd> camera</div>
           <div><b>Keyboard 2</b> (join <kbd>Right Shift</kbd>)<br>Arrow keys drive · <kbd>Right Shift</kbd> or <kbd>/</kbd> boost · <kbd>.</kbd> change tyre · <kbd>,</kbd> camera</div>
           <div><b>Pit stops</b><br>Drive into the pit lane and stop in the yellow box. Your chosen next tyre is fitted. Sit behind a car to get a tow.</div>
@@ -204,13 +204,13 @@ body.menu #mini{display:none}
 "use strict";
 if(typeof THREE==="undefined"){ document.querySelector("#lobby .panel").insertAdjacentHTML("afterbegin",'<p class="note" style="margin:0 0 12px">The 3D engine (three.js) could not load from cdnjs.cloudflare.com. Check your internet connection and reload the page.</p>'); throw new Error("three.js did not load"); }
 // ---------- constants ----------
-const TS = 2.5, W = 1600*TS, H = 1000*TS;   // world size (tracks scaled up for 3D)
+const TS = 1, W = 9000, H = 6200;   // world size: about 1 unit = 0.19 m, circuits are 5-6 km
 const S = 8;                        // track sample spacing (world units)
 const HW = 34;                      // track half width
 const PIT_OFF = 74, PHW = 17;       // pit lane offset from centre line, pit lane half width
 const VMAX = 440, ACC = 360, BRK = 720, TURN = 3.0;
 const R_CAR = 12, PIT_LIMIT = 130, AI_BRAKE = 430;
-const PIT_BEFORE = 120, PIT_AFTER = 40, PIT_RAMP = 20, BOX_A = 50, BOX_B = 66, BOX_C = 58, SERVICE_TIME = 2.4;
+const PIT_BEFORE = 200, PIT_AFTER = 60, PIT_RAMP = 28, BOX_A = 92, BOX_B = 110, BOX_C = 101, SERVICE_TIME = 2.4;
 const KMH = 0.684;
 const STEP = 1/120;
 
@@ -237,9 +237,9 @@ const DRIVERS = [
 const PLAYER_COLORS = ["#ffc629","#4cc9f0","#ff5d8f","#7bf1a8"];
 
 const TRACK_DEFS = [
-  {name:"Pretzel Park", points:[[550,860],[300,850],[170,720],[180,500],[300,380],[480,420],[620,560],[780,560],[860,400],[760,240],[880,130],[1100,140],[1250,260],[1220,420],[1380,520],[1450,700],[1350,830],[1150,860],[850,860]]},
-  {name:"Noodle Ring", points:[[500,860],[250,800],[150,600],[200,380],[350,200],[600,140],[800,220],[900,180],[1000,240],[1250,160],[1420,300],[1450,550],[1380,750],[1100,850],[800,860]]},
-  {name:"Spaghetti Junction", points:[[450,870],[230,820],[160,640],[300,560],[420,640],[560,600],[560,440],[380,380],[260,250],[400,130],[650,150],[800,300],[950,420],[1050,300],[1000,160],[1200,110],[1420,200],[1460,420],[1300,520],[1420,680],[1300,830],[1050,870],[750,870]]},
+  {name:"Pretzel Park", points:[[4000,5600],[2800,5600],[1800,5550],[1000,5350],[700,4900],[800,4400],[1300,4100],[1900,4200],[2400,4500],[2900,4300],[3100,3800],[2800,3300],[2200,3100],[1500,3000],[900,2700],[700,2100],[900,1500],[1500,1100],[2300,1000],[3100,1100],[4200,1000],[5300,950],[6300,1000],[7000,1300],[7300,1900],[7000,2500],[6300,2700],[5800,3100],[5900,3700],[6500,4000],[7300,4100],[7900,4500],[8000,5100],[7600,5500],[6800,5650],[5600,5650]]},
+  {name:"Noodle Ring", points:[[4500,5500],[3000,5500],[1800,5400],[900,5000],[500,4200],[600,3200],[1100,2500],[1900,2300],[2500,2700],[3000,3300],[3700,3400],[4200,2900],[4100,2200],[3600,1700],[3700,1000],[4500,700],[5600,800],[6500,600],[7500,700],[8200,1200],[8400,2000],[8000,2700],[7200,3000],[6800,3600],[7300,4200],[8100,4500],[8300,5100],[7800,5500],[6600,5550]]},
+  {name:"Spaghetti Junction", points:[[4200,5600],[3000,5600],[2000,5550],[1200,5300],[800,4700],[1100,4100],[1700,3900],[2200,4200],[2700,4600],[3300,4500],[3500,3900],[3100,3400],[2400,3300],[1600,3100],[1000,2600],[900,1900],[1300,1300],[2000,1000],[2700,1300],[3000,1900],[3600,2200],[4300,1900],[4600,1300],[5300,900],[6200,900],[7000,1200],[7400,1800],[7000,2400],[6300,2500],[5800,2900],[5900,3500],[6500,3700],[7200,3500],[7800,3800],[8000,4500],[7700,5200],[6900,5550],[5700,5600]]}
 ];
 
 // ---------- helpers ----------
@@ -292,7 +292,7 @@ function gridSlot(g){ const d=30+g*36, lat=(g%2===0?-13:13), idx=(T.N-Math.round
 // ---------- 3D scene ----------
 const cv=$("c");
 let renderer=null;
-try{ renderer=new THREE.WebGLRenderer({canvas:cv, antialias:true, powerPreference:"high-performance"}); }catch(e){ renderer=null; }
+try{ renderer=new THREE.WebGLRenderer({canvas:cv, antialias:true, powerPreference:"high-performance", logarithmicDepthBuffer:true}); }catch(e){ renderer=null; }
 let dpr=1, vw=1, vh=1, builtFor=null, viewports=[], tvAngle=0;
 const scene=new THREE.Scene();
 const SKY=0xa9cbe6; scene.background=new THREE.Color(SKY); scene.fog=new THREE.Fog(SKY, 2200, 8000);
@@ -337,7 +337,7 @@ function kerb(a,b,off1,off2){ // red/white blocks
   for(let k=a;k<b;k++){ const i=(k+T.N)%T.N, j=(k+1+T.N)%T.N, p=T.pts[i], q=T.pts[j];
     const c=((k>>1)&1)?red:white;
     const v=[[p[0]+T.nx[i]*off1,p[1]+T.ny[i]*off1],[p[0]+T.nx[i]*off2,p[1]+T.ny[i]*off2],[q[0]+T.nx[j]*off1,q[1]+T.ny[j]*off1],[q[0]+T.nx[j]*off2,q[1]+T.ny[j]*off2]];
-    for(const t of [0,2,1,1,2,3]){ pos.push(v[t][0],0.09,v[t][1]); col.push(c.r,c.g,c.b); } }
+    for(const t of [0,2,1,1,2,3]){ pos.push(v[t][0],0.34,v[t][1]); col.push(c.r,c.g,c.b); } }
   const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("color",new THREE.Float32BufferAttribute(col,3)); g.computeVertexNormals();
   trackGroup.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})));
 }
@@ -352,16 +352,16 @@ function buildScene(){
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(W+6000,H+6000), new THREE.MeshLambertMaterial({map:grassTex}));
   ground.rotation.x=-Math.PI/2; ground.position.set(W/2,0,H/2); trackGroup.add(ground);
   // run-off, asphalt, lines, kerbs
-  ribbon(P,T.nx,T.ny,0,N-1,-HW-46,HW+46,0.03,lam(0x3d7d43),true);
-  ribbon(P,T.nx,T.ny,0,N-1,-HW,HW,0.06,new THREE.MeshLambertMaterial({map:asphaltTex}),true,70);
+  ribbon(P,T.nx,T.ny,0,N-1,-HW-46,HW+46,0.12,lam(0x3d7d43),true);
+  ribbon(P,T.nx,T.ny,0,N-1,-HW,HW,0.25,new THREE.MeshLambertMaterial({map:asphaltTex}),true,70);
   const white=lam(0xeef0f2);
-  ribbon(P,T.nx,T.ny,0,N-1,-HW,-HW+1.6,0.08,white,true); ribbon(P,T.nx,T.ny,0,N-1,HW-1.6,HW,0.08,white,true);
+  ribbon(P,T.nx,T.ny,0,N-1,-HW,-HW+1.6,0.32,white,true); ribbon(P,T.nx,T.ny,0,N-1,HW-1.6,HW,0.32,white,true);
   let i=0; while(i<N){ if(T.k[i]>0.0018){ let j=i; while(j+1<N && T.k[j+1]>0.0018) j++; kerb(i-3,j+3,HW-0.5,HW+7); kerb(i-3,j+3,-HW-7,-HW+0.5); i=j+1; } else i++; }
   // pit lane
   const pn=polyNormals(T.pit), pit=T.pit, PL=pit.length;
-  ribbon(pit,pn.nx,pn.ny,0,PL-1,-PHW,PHW,0.07,new THREE.MeshLambertMaterial({map:asphaltTex}),false,70);
-  ribbon(pit,pn.nx,pn.ny,0,PL-1,-PHW-1.4,-PHW,0.085,white,false); ribbon(pit,pn.nx,pn.ny,0,PL-1,PHW,PHW+1.4,0.085,white,false);
-  const box=ribbon(pit,pn.nx,pn.ny,BOX_A,BOX_B,-PHW+1,PHW-1,0.1,new THREE.MeshBasicMaterial({color:0xffc629,transparent:true,opacity:.45}),false);
+  ribbon(pit,pn.nx,pn.ny,0,PL-1,-PHW,PHW,0.25,new THREE.MeshLambertMaterial({map:asphaltTex}),false,70);
+  ribbon(pit,pn.nx,pn.ny,0,PL-1,-PHW-1.4,-PHW,0.32,white,false); ribbon(pit,pn.nx,pn.ny,0,PL-1,PHW,PHW+1.4,0.32,white,false);
+  const box=ribbon(pit,pn.nx,pn.ny,BOX_A,BOX_B,-PHW+1,PHW-1,0.36,new THREE.MeshBasicMaterial({color:0xffc629,transparent:true,opacity:.45}),false);
   // pit wall between track and pit lane, garages behind the pit lane, grandstands across the straight
   const os=T.outSign, wallOff=os*(HW+(PIT_OFF-PHW-HW)/2), wallM=lam(0xd9dde0), garageM=lam(0x5b636b), roofM=lam(0x2c3237);
   for(let j=PIT_RAMP+6;j<PL-PIT_RAMP-6;j+=4){ const mi=(T.pitIn+j)%N, p=P[mi]; boxAt(S*4.2,4,1.6,wallM,p[0]+T.nx[mi]*wallOff,2,p[1]+T.ny[mi]*wallOff,-T.ang[mi]); }
@@ -377,19 +377,27 @@ function buildScene(){
     const off=-os*(HW+66); boxAt(S*20,2,48,roofM,p[0]+T.nx[mi]*off,36,p[1]+T.ny[mi]*off,-T.ang[mi]); }
   // start line, grid boxes, gantry with five lights
   const sl=new THREE.Mesh(new THREE.PlaneGeometry(10,2*HW), new THREE.MeshLambertMaterial({map:chequerTex}));
-  chequerTex.repeat.set(1,8); sl.rotation.x=-Math.PI/2; sl.rotation.z=-T.ang[0]; sl.position.set(P[0][0],0.12,P[0][1]); trackGroup.add(sl);
+  chequerTex.repeat.set(1,8); sl.rotation.x=-Math.PI/2; sl.rotation.z=-T.ang[0]; sl.position.set(P[0][0],0.38,P[0][1]); trackGroup.add(sl);
   for(let g=0;g<12;g++){ const s=gridSlot(g); const m=new THREE.Mesh(new THREE.PlaneGeometry(2,20),white); m.rotation.x=-Math.PI/2; m.rotation.z=-s.h;
-    m.position.set(s.x+Math.cos(s.h)*20,0.11,s.y+Math.sin(s.h)*20); trackGroup.add(m); }
+    m.position.set(s.x+Math.cos(s.h)*20,0.36,s.y+Math.sin(s.h)*20); trackGroup.add(m); }
   const gi=6, gp=P[gi], ga=T.ang[gi]; const postM=lam(0x30363b);
   for(const sgn of [-1,1]){ const off=sgn*(HW+8); boxAt(3,40,3,postM,gp[0]+T.nx[gi]*off,20,gp[1]+T.ny[gi]*off,-ga); }
   const beam=boxAt(4,6,2*HW+20,postM,gp[0],40,gp[1],-ga);
   gantryLights=[];
   for(let l=0;l<5;l++){ const off=(l-2)*8; const m=new THREE.Mesh(new THREE.SphereGeometry(2.2,12,10), new THREE.MeshBasicMaterial({color:0x221111}));
     m.position.set(gp[0]+T.nx[gi]*off - Math.cos(ga)*2.4, 40, gp[1]+T.ny[gi]*off - Math.sin(ga)*2.4); trackGroup.add(m); gantryLights.push(m); }
+  // barriers: armco on posts, following the same line the cars collide with
+  const armM=new THREE.MeshLambertMaterial({color:0xc9cfd4, side:THREE.DoubleSide}), baseM=new THREE.MeshLambertMaterial({color:0x8a9196, side:THREE.DoubleSide});
+  for(const side of [-1,1]){ const pos=[], idx=[];
+    for(let k=0;k<=N;k++){ const i=k%N, o=wallAt(i,side)+2, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side; pos.push(x,0,z, x,4.5,z); if(k<N){ const v=k*2; idx.push(v,v+2,v+1, v+1,v+2,v+3); } }
+    const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals();
+    trackGroup.add(new THREE.Mesh(g,armM));
+    const pos2=[]; for(let k=0;k<=N;k++){ const i=k%N, o=wallAt(i,side)+2.4, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side; pos2.push(x,0,z, x,1.6,z); }
+    const g2=new THREE.BufferGeometry(); g2.setAttribute("position",new THREE.Float32BufferAttribute(pos2,3)); g2.setIndex(idx); g2.computeVertexNormals(); trackGroup.add(new THREE.Mesh(g2,baseM)); }
   // trees, kept well away from the track
   const trunkG=new THREE.CylinderGeometry(2,2.6,12,6), crownG=new THREE.ConeGeometry(14,38,7);
   const spots=[]; let tries=0;
-  while(spots.length<420 && tries<6000){ tries++; const x=-600+Math.random()*(W+1200), z=-600+Math.random()*(H+1200);
+  while(spots.length<1100 && tries<16000){ tries++; const x=-600+Math.random()*(W+1200), z=-600+Math.random()*(H+1200);
     let ok=true; for(let k=0;k<N;k+=3){ const dx=P[k][0]-x, dz=P[k][1]-z; if(dx*dx+dz*dz<(HW+120)**2){ ok=false; break; } }
     if(ok) for(const q of pit){ const dx=q[0]-x, dz=q[1]-z; if(dx*dx+dz*dz<160*160){ ok=false; break; } }
     if(ok) spots.push([x,z,0.7+Math.random()*0.7]); }
@@ -406,10 +414,11 @@ const carMeshes=new Map();
 const G={ chassis:new THREE.BoxGeometry(24,3.2,6), nose:new THREE.BoxGeometry(13,2,3.4), fwing:new THREE.BoxGeometry(3.6,0.6,18), plate:new THREE.BoxGeometry(4,2.4,0.4),
   pod:new THREE.BoxGeometry(11,3.2,12), cover:new THREE.BoxGeometry(13,3.2,4.2), airbox:new THREE.BoxGeometry(3,3,3), floor:new THREE.BoxGeometry(27,0.6,12),
   rwing:new THREE.BoxGeometry(3.2,0.7,13.5), rplate:new THREE.BoxGeometry(5,5,0.4), pillar:new THREE.BoxGeometry(1,4,0.6),
-  helmet:new THREE.SphereGeometry(1.8,14,10), halo:new THREE.TorusGeometry(2.4,0.35,6,16,Math.PI), haloPost:new THREE.BoxGeometry(0.6,2.2,0.6),
+  helmet:new THREE.SphereGeometry(1.8,14,10), halo:new THREE.TorusGeometry(2.9,0.22,6,20,Math.PI).rotateX(Math.PI/2).rotateY(Math.PI/2), haloPost:new THREE.BoxGeometry(0.25,3.4,0.25),
   wheelF:new THREE.CylinderGeometry(3.1,3.1,3.8,18).rotateX(Math.PI/2), wheelR:new THREE.CylinderGeometry(3.35,3.35,4.4,18).rotateX(Math.PI/2),
   rimF:new THREE.CylinderGeometry(1.9,1.9,3.9,12).rotateX(Math.PI/2), rimR:new THREE.CylinderGeometry(2,2,4.5,12).rotateX(Math.PI/2),
   ringF:new THREE.TorusGeometry(2.45,0.32,6,18), ringR:new THREE.TorusGeometry(2.6,0.34,6,18),
+  steer:new THREE.TorusGeometry(0.95,0.16,6,18).rotateY(Math.PI/2), steerHub:new THREE.BoxGeometry(0.25,0.6,1.1), mirror:new THREE.BoxGeometry(0.8,1,2.2),
   shadow:new THREE.PlaneGeometry(36,20).rotateX(-Math.PI/2), marker:new THREE.ConeGeometry(2,4,10).rotateX(Math.PI) };
 const M={ dark:std(0x17191c,0.6,0.2), rubber:lam(0x101010), rim:std(0x2b2f33,0.3,0.7), shadow:new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.32,depthWrite:false}),
   cmp:{S:new THREE.MeshBasicMaterial({color:0xe5402f}), M:new THREE.MeshBasicMaterial({color:0xffd60a}), H:new THREE.MeshBasicMaterial({color:0xeef2f4})} };
@@ -423,7 +432,7 @@ function makeCarMesh(c){
   add(G.pod,paint,-2,3,0); add(G.cover,paint,-8,5.6,0); add(G.airbox,M.dark,-2,7.2,0);
   add(G.rwing,wing,-15,9.2,0); add(G.rwing,wing,-13.4,7.8,0); add(G.rplate,wing,-14.5,7.6,6.9); add(G.rplate,wing,-14.5,7.6,-6.9); add(G.pillar,M.dark,-13.6,5.6,0);
   add(G.helmet,helm,1.5,5.8,0);
-  const halo=add(G.halo,M.dark,2.2,5.6,0); halo.scale.set(1,0.9,1.1); add(G.haloPost,M.dark,4.6,5.6,0);
+  const halo=add(G.halo,M.dark,1.3,8.1,0); halo.scale.set(1,1,0.9); add(G.haloPost,M.dark,4.15,6.4,0);
   const wheels=[];
   for(const [x,z,front] of [[12,8.4,true],[12,-8.4,true],[-11,8.6,false],[-11,-8.6,false]]){
     const pivot=new THREE.Group(); pivot.position.set(x,front?3.1:3.35,z); g.add(pivot);
@@ -431,8 +440,11 @@ function makeCarMesh(c){
     add(front?G.wheelF:G.wheelR,M.rubber,0,0,0,spin); add(front?G.rimF:G.rimR,M.rim,0,0,0,spin);
     const ring=add(front?G.ringF:G.ringR,M.cmp[c.compound],0,0,Math.sign(z)*(front?1.95:2.25),pivot);
     wheels.push({pivot,spin,ring,front}); }
-  add(G.shadow,M.shadow,0,0.16,0);
+  add(G.shadow,M.shadow,0,0.5,0);
   if(c.human){ const mk=add(G.marker,new THREE.MeshBasicMaterial({color:new THREE.Color(c.player.color).getHex()}),0,22,0); g.userData.marker=mk; }
+  const sw=new THREE.Group(); sw.position.set(3.3,4.6,0); g.add(sw); add(G.steer,M.dark,0,0,0,sw); add(G.steerHub,M.rim,0,0,0,sw);
+  add(G.mirror,M.dark,5.5,5.2,4.6); add(G.mirror,M.dark,5.5,5.2,-4.6);
+  g.userData.sw=sw;
   g.userData.wheels=wheels; g.userData.spin=0; g.userData.compound=c.compound;
   g.scale.setScalar(0.75); scene.add(g); carMeshes.set(c,g); return g;
 }
@@ -442,12 +454,13 @@ function syncCars(dt){
     m.position.set(c.x,0,c.y); m.rotation.y=-c.h;
     const sp=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h); m.userData.spin-=sp*dt/3.2;
     if(m.userData.compound!==c.compound){ m.userData.compound=c.compound; for(const w of m.userData.wheels) w.ring.material=M.cmp[c.compound]; }
+    m.userData.sw.rotation.x=(c.input.steer||0)*1.7;
     for(const w of m.userData.wheels){ w.spin.rotation.z=m.userData.spin; if(w.front) w.pivot.rotation.y=-(c.input.steer||0)*0.38; w.ring.visible=real()&&session!=="demo"; }
     if(m.userData.marker) m.userData.marker.position.y=22+Math.sin(performance.now()/300)*1.2; }
 }
 
 // ---------- cameras & viewports ----------
-const CAM_NAMES=["Chase cam","Cockpit cam","Far chase cam"];
+const CAM_NAMES=["Driver view","Onboard T-cam","Chase cam","Far chase cam"];
 function layoutViewports(){
   const ps=(state==="lobby")?[]:players.filter(p=>cars.some(c=>c.player===p));
   let rects;
@@ -460,11 +473,20 @@ function layoutViewports(){
 }
 function placeCam(cam,c,mode,dt,aspect){
   c.camH = c.camH==null ? c.h : c.camH+wrapA(c.h-c.camH)*Math.min(1,dt*5);
-  const sp=Math.hypot(c.vx,c.vy); let h=c.camH;
-  if(mode===1){ h=c.h; const fx=Math.cos(h), fz=Math.sin(h); cam.position.set(c.x+fx*1.5,7.4,c.y+fz*1.5); cam.lookAt(c.x+fx*80,5.5,c.y+fz*80); }
-  else { const d=mode===2?95:52, ht=mode===2?34:16, fx=Math.cos(h), fz=Math.sin(h);
-    cam.position.set(c.x-fx*d,ht,c.y-fz*d); cam.lookAt(c.x+fx*40,mode===2?2:7,c.y+fz*40); }
-  cam.fov=(mode===1?74:66)+sp/VMAX*14; cam.aspect=aspect; cam.near=mode===1?0.5:2; cam.updateProjectionMatrix();
+  const sp=Math.hypot(c.vx,c.vy), f=Math.min(1,sp/VMAX);
+  if(mode<=1){ // driver's eye (inside the helmet, under the halo) or T-cam above the airbox
+    const h=c.h, fx=Math.cos(h), fz=Math.sin(h), back=mode===0?-1.0:2.6, ht=mode===0?4.9:7.2;
+    const shake=(Math.random()-0.5)*0.06*f;
+    cam.position.set(c.x-fx*back, ht+shake, c.y-fz*back);
+    cam.lookAt(c.x+fx*120, ht-1.4, c.y+fz*120);
+    cam.rotateZ(-(c.input.steer||0)*0.035*f);   // lean into corners
+    cam.fov=(mode===0?78:70)+f*8; cam.near=0.2;
+  } else {
+    const h=c.camH, d=mode===3?95:52, ht=mode===3?34:16, fx=Math.cos(h), fz=Math.sin(h);
+    cam.position.set(c.x-fx*d,ht,c.y-fz*d); cam.lookAt(c.x+fx*40,mode===3?2:7,c.y+fz*40);
+    cam.fov=66+f*14; cam.near=2;
+  }
+  cam.aspect=aspect; cam.updateProjectionMatrix();
 }
 function placeTv(cam,dt,aspect){
   const st=cars.length?standings(false):[]; const c=st[0]; if(!c){ cam.position.set(W/2,1400,H+900); cam.lookAt(W/2,0,H/2); return; }
@@ -491,7 +513,7 @@ function render(dt){
   const L=$("lights"); const show=state==="countdown"||(state==="race"&&session==="race"&&raceTime<1);
   L.hidden=!show; if(show) [...L.children].forEach((d,i)=>d.className=state==="race"?"go":i<lit?"on":"");
 }
-function toggleCam(device){ const p=playerFor(device); if(!p) return; p.camMode=((p.camMode||0)+1)%3; toast("P"+(players.indexOf(p)+1)+": "+CAM_NAMES[p.camMode]); }
+function toggleCam(device){ const p=playerFor(device); if(!p) return; p.camMode=((p.camMode||0)+1)%4; toast("P"+(players.indexOf(p)+1)+": "+CAM_NAMES[p.camMode]); }
 
 // ---------- minimap ----------
 const mini=$("mini"), mctx=mini.getContext("2d"); let miniBase=null, miniS=1, miniOx=0, miniOy=0;
@@ -566,7 +588,7 @@ function rumble(car,strong,weak,ms){ if(!car.player||car.player.pad==null) retur
   const va=gp&&gp.vibrationActuator; if(va&&va.playEffect){ try{ va.playEffect("dual-rumble",{duration:ms,strongMagnitude:strong,weakMagnitude:weak}).catch(()=>{}); }catch(e){} } }
 
 // ---------- rules data ----------
-const QUALI_TIME = 150;
+const QUALI_TIME = 240;
 const POINTS = [25,18,15,12,10,8,6,4,2,1];
 const COMPOUNDS = {
   S:{name:"Soft",   color:"#e5402f", pace:1.05,  wear:1.9},
@@ -866,6 +888,20 @@ function computeFlags(){
     if(!c.blue) c.blueShown=false;
   }
 }
+// distance from the centre line to the barrier on one side (side = +1 right, -1 left)
+function wallAt(i,side){
+  const N=T.N; if(i>=T.pitIn-14 || i<=PIT_AFTER+14) return side===T.outSign ? PIT_OFF+PHW+4 : HW+50;
+  const ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S);           // signed curvature
+  let off=HW+88; if(side*ks>0) off=Math.min(off, Math.max(HW+24, 0.8/Math.abs(ks)));   // inside of a corner
+  return off;
+}
+function walls(c){
+  const side=Math.sign(c.lat)||1, lim=wallAt(c.idx,side), ex=Math.abs(c.lat)-lim; if(ex<=0) return;
+  const nx=T.nx[c.idx]*side, ny=T.ny[c.idx]*side; c.x-=nx*ex; c.y-=ny*ex; c.lat=side*lim;
+  const vn=c.vx*nx+c.vy*ny;
+  if(vn>0){ c.vx-=nx*vn*1.35; c.vy-=ny*vn*1.35; c.vx*=0.72; c.vy*=0.72;
+    if(vn>70){ const m=clamp(vn/250,0.25,1); if(c.human){ rumble(c,m,m,220); beep(70,.18,"triangle",.09*m); } } }
+}
 function step(dt){
   computeFlags();
   for(const c of cars){
@@ -873,7 +909,7 @@ function step(dt){
     c.input=inp; physics(c,inp,dt);
   }
   collide();
-  for(const c of cars) updateTrackPos(c);
+  for(const c of cars){ updateTrackPos(c); walls(c); }
 }
 function standings(withPen){
   if(session==="quali") return cars.slice().sort((a,b)=>(a.bestLap??1e9)-(b.bestLap??1e9) || b.progress-a.progress);
@@ -1118,7 +1154,7 @@ function checkEnd(){
     return;
   }
   const humans=cars.filter(c=>c.human);
-  if(endAt==null && firstFinish!=null && (cars.every(c=>c.finished) || raceTime-firstFinish>45)) endAt=raceTime+1.5;
+  if(endAt==null && firstFinish!=null && (cars.every(c=>c.finished) || raceTime-firstFinish>120)) endAt=raceTime+1.5;
   if(endAt!=null && raceTime>=endAt) showResults();
 }
 

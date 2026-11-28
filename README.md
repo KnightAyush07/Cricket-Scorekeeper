@@ -11,7 +11,7 @@ Currently, two official plugins are available:
 
 Two versions:
 
-- `public/apex-mayhem-3d.html` – **3D version**: chase, cockpit and far-chase cameras, split-screen for up to 4 players, start-light gantry, pit garages, grandstands, engine sound and a track map. Needs WebGL and an internet connection (three.js r128 loads from cdnjs). Camera: **Y** on a controller, **C** (keyboard 1) or **,** (keyboard 2).
+- `public/apex-mayhem-3d.html` – **3D version**: starts in the driver's-eye view (halo, steering wheel), with onboard T-cam, chase and far-chase cameras, three full-length circuits (about 5.1–5.6 km, laps of roughly 60–90 s) with barriers, split-screen for up to 4 players, start-light gantry, pit garages, grandstands, engine sound and a track map. Needs WebGL and an internet connection (three.js r128 loads from cdnjs). Camera: **Y** on a controller, **C** (keyboard 1) or **,** (keyboard 2).
 - `public/apex-mayhem.html` – the original top-down version (lighter, works on older machines).
 
 Both share the same rules, AI and controls described below.

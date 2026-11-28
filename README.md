@@ -26,3 +26,8 @@ Both share the same rules, AI and controls described below.
 - Tyre choice: **LB** on a controller, **Q** (keyboard 1) or **.** (keyboard 2).
 
 All teams, drivers and tracks are fictional.
+
+### Free to play and share
+
+- **License:** the Apex Mayhem games are free and open source under the MIT License (`public/APEX-MAYHEM-LICENSE.txt`). The license covers the games only, not the cricket scorekeeper app.
+- **Website:** `.github/workflows/deploy-games.yml` publishes the games (start page `games/index.html`) to GitHub Pages on every push to `main`. One-time setup: repository **Settings → Pages → Build and deployment → Source: GitHub Actions**. The site address is `https://knightayush07.github.io/Cricket-Scorekeeper/`.

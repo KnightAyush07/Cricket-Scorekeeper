@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Crease",
+    "name": "ScoreKaro",
     "slug": "crease",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/images/icon.png",
-      "bundleIdentifier": "com.knightayush.crease"
+      "bundleIdentifier": "com.knightayush.scorekaro"
     },
     "android": {
       "adaptiveIcon": {
@@ -19,14 +19,14 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.knightayush.crease"
+      "package": "com.knightayush.scorekaro"
     },
     "web": {
       "output": "single",
       "favicon": "./assets/images/favicon.png",
-      "name": "Crease – cricket scorer",
-      "shortName": "Crease",
-      "description": "Ball-by-ball scoring for local cricket.",
+      "name": "ScoreKaro – free sports scoring",
+      "shortName": "ScoreKaro",
+      "description": "Free ball-by-ball and point-by-point scoring for local cricket and more.",
       "themeColor": "#0b3b2c",
       "backgroundColor": "#0b3b2c"
     },

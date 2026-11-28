@@ -3,9 +3,11 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Page } from '@/components/Page';
+import { BRAND } from '@/brand';
 import { AppLogo, TeamLogo } from '@/components/TeamLogo';
 import { Button, Txt } from '@/components/ui';
 import { replay } from '@/engine/engine';
+import { sportOf } from '@/sports';
 import { useMatches } from '@/store/MatchStore';
 import { fonts, useColors } from '@/theme';
 
@@ -20,11 +22,11 @@ export default function Home() {
       <View style={s.top}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <AppLogo size={38} />
-          <Txt variant="h1">Crease</Txt>
+          <Txt variant="h1">{BRAND.name}</Txt>
         </View>
         <Button kind="pri" label="New match" onPress={newMatch} />
       </View>
-      <Txt variant="mute">Ball-by-ball scoring for local cricket. Matches are saved on this phone.</Txt>
+      <Txt variant="mute">{BRAND.tagline}</Txt>
       {saveError && <Txt style={{ color: c.red, marginTop: 8 }}>{saveError}</Txt>}
       <Txt variant="h2">Matches</Txt>
 
@@ -33,7 +35,7 @@ export default function Home() {
           <Stumps />
           <Txt variant="bold">No matches yet</Txt>
           <Txt variant="mute" style={{ marginTop: 6, marginBottom: 16, textAlign: 'center' }}>
-            Set up teams and overs, then score every ball.
+            Pick a sport, set up the teams, then score every point.
           </Txt>
           <Button kind="pri" label="Score your first match" onPress={newMatch} />
         </View>
@@ -59,7 +61,7 @@ export default function Home() {
                 <View style={{ flex: 1 }}>
                   <Txt variant="bold" numberOfLines={1}>{cf.teams[0]} v {cf.teams[1]}</Txt>
                   <Txt variant="mute">
-                    {S.result ? S.result.text : score} · {cf.overs} overs · {new Date(m.created).toLocaleDateString()}
+                    {sportOf(m).icon} {S.result ? S.result.text : score} · {cf.overs} overs · {new Date(m.created).toLocaleDateString()}
                   </Txt>
                 </View>
                 <Text style={[s.tag, done

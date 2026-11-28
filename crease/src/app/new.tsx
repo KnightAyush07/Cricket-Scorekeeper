@@ -8,6 +8,7 @@ import { TeamLogo } from '@/components/TeamLogo';
 import { Button, Chips, ErrorText, Field, Txt } from '@/components/ui';
 import { createMatch, validateSetup, type SetupInput } from '@/lib/match';
 import { pickTeamLogo } from '@/lib/pickLogo';
+import { SPORTS } from '@/sports';
 import { useMatches } from '@/store/MatchStore';
 
 export default function NewMatch() {
@@ -51,6 +52,14 @@ export default function NewMatch() {
         <Txt variant="h1">New match</Txt>
         <Button kind="ghost" label="Cancel" onPress={() => router.back()} />
       </View>
+      <Txt variant="label">Sport</Txt>
+      <View style={s.sports}>
+        {SPORTS.map(sp => (
+          <Button key={sp.id} label={`${sp.icon} ${sp.name}${sp.ready ? '' : ' · soon'}`} onPress={() => {}}
+            selected={sp.id === 'cricket'} disabled={!sp.ready} style={s.sport} textStyle={{ fontSize: 14 }}
+            accessibilityLabel={sp.ready ? sp.name : `${sp.name}, coming soon`} />
+        ))}
+      </View>
       <View style={s.row2}>
         {([0, 1] as const).map(i => {
           const id = logoId(i), name = i ? nameB : nameA;
@@ -89,6 +98,8 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 18, paddingBottom: 6 },
   row2: { flexDirection: 'row', gap: 12 },
   col: { flex: 1 },
+  sports: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sport: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14 },
   logoRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   logoBtn: { flex: 1, paddingHorizontal: 8 },
 });

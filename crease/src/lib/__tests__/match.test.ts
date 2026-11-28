@@ -28,6 +28,7 @@ test('toss decides who bats first', () => {
   expect(createMatch({ ...base, tossTeam: 1, decision: 'bat' }).config.batFirst).toBe(1);
   const m = createMatch({ ...base, maxOvers: '' });
   expect(m.config.maxOvers).toBe(null);
+  expect(m.sport).toBe('cricket');
   expect(m.events).toEqual([]);
 });
 
@@ -39,6 +40,6 @@ test('share text lists score, batters and bowlers', () => {
   expect(shareText(m)).toBe([
     'Tigers v Lions (1 overs)', '',
     'Tigers: 4/1 (0.2 ov)', '  A 4 (2) b X', '  B 0* (0)', '  Extras 0', '  X 0.2-0-4-1', '',
-    'Scored with Crease',
+    'Scored with ScoreKaro',
   ].join('\n'));
 });

@@ -1,11 +1,15 @@
 // Helpers that are not React: input cleaning, setup validation and share text.
 // Kept separate so they are easy to test (see __tests__/match.test.ts).
+import { BRAND } from '@/brand';
 import { oversText, replay } from '@/engine/engine';
 import type { Match } from '@/engine/types';
+import type { SportId } from '@/sports';
 
 /** A match as saved on the phone: the engine's Match plus a few labels. */
 export interface StoredMatch extends Match {
   id: string;
+  /** Which sport. Missing on matches saved before multi-sport = cricket. */
+  sport?: SportId;
   created: number; // timestamp (ms)
   updated: number;
   toss: { team: number; dec: 'bat' | 'bowl' };
@@ -46,6 +50,7 @@ export function createMatch(s: SetupInput, now = Date.now(), logos: [string | nu
   const batFirst = s.decision === 'bat' ? s.tossTeam : 1 - s.tossTeam;
   return {
     id: 'm' + now.toString(36) + Math.random().toString(36).slice(2, 6),
+    sport: 'cricket',
     created: now,
     updated: now,
     toss: { team: s.tossTeam, dec: s.decision },
@@ -79,6 +84,6 @@ export function shareText(m: Match): string {
     });
   });
   if (S.result) L.push('', S.result.text);
-  L.push('', 'Scored with Crease');
+  L.push('', BRAND.shareFooter);
   return L.join('\n');
 }

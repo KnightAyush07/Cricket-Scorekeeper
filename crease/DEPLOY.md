@@ -1,4 +1,4 @@
-# Publishing Crease
+# Publishing ScoreKaro
 
 Both are free to start. You need a free Expo account: https://expo.dev/signup
 Run every command in a terminal inside the `crease` folder.
@@ -11,7 +11,7 @@ Run every command in a terminal inside the `crease` folder.
 
 ## Website (EAS Hosting)
 `npm run deploy:web`
-- The first time it asks you to choose a sub-domain, e.g. `crease` → your site is at https://crease.expo.app (if the name is free).
+- The first time it asks you to choose a sub-domain, (already set: https://knight-ayush-crease.expo.app). You can rename it in expo.dev → project Settings → Hosting, but only 3 times ever, so wait for the final brand name.
 - Run the same command again whenever you want to publish a new version.
 - Matches on the website are saved in that browser only (no cloud sync until Phase 2).
 
@@ -26,4 +26,4 @@ Run every command in a terminal inside the `crease` folder.
 ## Later: Google Play Store
 - Needs a Google Play developer account ($25 one-time), a privacy policy and store screenshots.
 - Build with `npx eas-cli@latest build --platform android --profile production` (creates an .aab for the store).
-- The app id is `com.knightayush.crease` (in app.json). It cannot change after the first Play Store upload.
+- The app id is `com.knightayush.scorekaro` (in app.json). It cannot change after the first Play Store upload.

@@ -2,6 +2,7 @@
 // Also the Crease app logo (same image as the app icon).
 import { Image, Text, View } from 'react-native';
 
+import { BRAND } from '@/brand';
 import { fonts, useColors } from '@/theme';
 
 export function initials(name: string): string {
@@ -26,7 +27,7 @@ export function TeamLogo({ name, uri, size = 40, ring }: { name: string; uri: st
 
 export function AppLogo({ size = 36 }: { size?: number }) {
   return (
-    <Image source={require('@/assets/images/icon.png')} accessibilityLabel="Crease logo"
+    <Image source={require('@/assets/images/icon.png')} accessibilityLabel={`${BRAND.name} logo`}
       style={{ width: size, height: size, borderRadius: size * 0.22 }} />
   );
 }

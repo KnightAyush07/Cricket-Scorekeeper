@@ -1,8 +1,11 @@
-# Crease — cricket scoring app (working name)
+# ScoreKaro — multi-sport scoring app (name may change later)
 
 ## What this is
-A ball-by-ball scoring app for grassroots cricket (local, college, corporate, turf, gully matches), similar in purpose to CricHeroes.
+A free scoring app for grassroots sports in rural and urban India (local, college, corporate, turf, gully matches).
+Cricket first (similar in purpose to CricHeroes), then Kabaddi, Volleyball, Football — added ONE sport at a time,
+each with correct rules and tests. Strategy: depth per sport, simple rural-friendly UI, offline, WhatsApp sharing.
 Long-term money model: organizers pay per tournament + sponsor branding. Players score for free.
+The brand name lives in `src/brand.ts` (+ "name" in app.json). Internal ids still say "crease" (Expo slug, storage keys) on purpose.
 
 ## About me (the developer)
 I am a beginner and still learning. For every step:
@@ -34,7 +37,7 @@ Do not add other libraries without asking and explaining why.
 flow and design. Open it in a browser to see how it behaves.
 
 ## Design
-- Look: a cricket ground scoreboard. Board green #0b3b2c, chalk white #f3f7ef, ball red #d7263d accent.
+- Look: a ground scoreboard. Logo: chalk "SK" + red bar on board green. Board green #0b3b2c, chalk white #f3f7ef, ball red #d7263d accent.
 - Fonts: Barlow Condensed for numbers/headings, Inter for text.
 - Big tap targets (at least 44px; scoring keys about 64px tall) — people score standing at the ground.
 - Support light and dark mode. Clean and simple: no gradients, no clutter.
@@ -45,7 +48,8 @@ flow and design. Open it in a browser to see how it behaves.
 - Keep code small, modular and readable.
 
 ## Roadmap
-Phase 1 (now): Expo app that does everything the prototype does, saved on the phone.
+Phase 1 (done): Expo app that does everything the prototype does, saved on the phone.
+Phase 1b (now): multi-sport structure (`src/sports.ts`), then Kabaddi, Volleyball, Football; Hindi language.
 Phase 2: Login + cloud sync (Supabase), live public scorecard link anyone can open in a browser.
 Phase 3: Tournaments (fixtures, points table, leaderboards), organizer branding, payments.
 
@@ -57,3 +61,4 @@ Record important decisions at the bottom of this file with a date.
 - 2026-11-28: Built all of Phase 1's screens in one round (user's choice): Home, New match, Match (Scoring + Scorecard tabs), sheets for openers / wicket / new batter / new bowler / more. Matches saved with AsyncStorage (key `crease.v1`, same shape as the prototype's localStorage). Added libraries: `@react-native-async-storage/async-storage`, `@expo-google-fonts/barlow-condensed`, `@expo-google-fonts/inter` (approved). Share uses React Native's built-in Share sheet instead of the prototype's copy box.
 - 2026-11-28: Crease logo (stumps + red bails on board green) generated as app icon, Android adaptive icon, splash and favicon. Team logos added (user approved): `expo-image-picker` + `expo-image-manipulator` (crop to square, 192px JPEG). Each logo is stored under its own AsyncStorage key `crease.logo.<id>`; matches store only logo ids (`StoredMatch.logos`), and the last logo per team name is remembered (`teamLogos`).
 - 2026-11-28: Deployment: website via EAS Hosting (`npm run deploy:web`, web output "single"), Android APK via EAS Build (`npm run build:apk`, eas.json "preview" profile). App id `com.knightayush.crease`. Steps in DEPLOY.md.
+- 2026-11-28: Renamed to ScoreKaro and went multi-sport (user's decision after research: one app, sport by sport; Kabaddi next). New "SK" logo. Matches now have `sport` (missing = cricket). App id changed to `com.knightayush.scorekaro` before the first APK. Expo slug stays `crease` (linked EAS project @knight_ayush/crease) and storage keys stay `crease.*` so saved matches are kept. Website subdomain not renamed yet (only 3 renames allowed) — wait for the final name.

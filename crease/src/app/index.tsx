@@ -22,7 +22,9 @@ export default function Home() {
       <View style={s.top}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <AppLogo size={38} />
-          <Txt variant="h1">{BRAND.name}</Txt>
+          <Txt variant="h1" accessibilityLabel={BRAND.name}>
+            {BRAND.nameParts[0]}<Txt variant="h1" style={{ color: c.accentText }}>{BRAND.nameParts[1]}</Txt>
+          </Txt>
         </View>
         <Button kind="pri" label="New match" onPress={newMatch} />
       </View>
@@ -32,7 +34,7 @@ export default function Home() {
 
       {list.length === 0 ? (
         <View style={[s.empty, { borderColor: c.line }]}>
-          <Stumps />
+          <View style={{ marginBottom: 12 }}><AppLogo size={72} /></View>
           <Txt variant="bold">No matches yet</Txt>
           <Txt variant="mute" style={{ marginTop: 6, marginBottom: 16, textAlign: 'center' }}>
             Pick a sport, set up the teams, then score every point.
@@ -75,18 +77,6 @@ export default function Home() {
         </View>
       )}
     </Page>
-  );
-}
-
-/** Three stumps and two bails, drawn with plain Views. */
-function Stumps() {
-  const c = useColors();
-  return (
-    <View style={{ width: 120, height: 70, marginBottom: 12 }} accessible={false}>
-      {[40, 57, 74].map(x => <View key={x} style={{ position: 'absolute', left: x, top: 14, width: 6, height: 48, borderRadius: 2, backgroundColor: c.board }} />)}
-      {[38, 60].map(x => <View key={x} style={{ position: 'absolute', left: x, top: 10, width: 22, height: 4, borderRadius: 2, backgroundColor: c.red }} />)}
-      <View style={{ position: 'absolute', left: 0, top: 62, width: 120, height: 6, borderRadius: 3, backgroundColor: c.board, opacity: 0.25 }} />
-    </View>
   );
 }
 

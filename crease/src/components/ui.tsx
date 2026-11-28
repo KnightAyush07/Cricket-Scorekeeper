@@ -24,7 +24,7 @@ export function Txt({ variant = 'body', style, ...rest }: TextProps & { variant?
 }
 
 /* ---------- Button ---------- */
-type Kind = 'default' | 'pri' | 'ghost' | 'board';
+type Kind = 'default' | 'pri' | 'ghost' | 'board' | 'danger';
 interface ButtonProps {
   label: string;
   onPress: () => void;
@@ -38,10 +38,10 @@ interface ButtonProps {
 export function Button({ label, onPress, kind = 'default', disabled, selected, style, textStyle, accessibilityLabel }: ButtonProps) {
   const c = useColors();
   const k = selected ? 'board' : kind;
-  let bg = { default: c.key, pri: c.red, ghost: 'transparent', board: c.board }[k];
-  let border = { default: c.line, pri: c.red, ghost: c.line, board: c.board }[k];
-  let fg = { default: c.ink, pri: '#ffffff', ghost: c.ink, board: c.chalk }[k];
-  // In dark mode board green is too close to the dark background, so a selected chip is inverted.
+  let bg = { default: c.key, pri: c.accent, ghost: 'transparent', board: c.boardKey, danger: c.red }[k];
+  let border = { default: c.line, pri: c.accent, ghost: c.line, board: c.boardKey, danger: c.red }[k];
+  let fg = { default: c.ink, pri: c.accentInk, ghost: c.ink, board: c.chalk, danger: '#ffffff' }[k];
+  // In dark mode a selected chip is inverted (white) so it clearly stands out from the navy background.
   if (selected && c.isDark) { bg = c.chalk; border = c.chalk; fg = c.board; }
   return (
     <Pressable
@@ -55,7 +55,7 @@ export function Button({ label, onPress, kind = 'default', disabled, selected, s
         disabled && { opacity: 0.35 }, pressed && { opacity: 0.7 }, style,
       ]}
     >
-      <Text style={[{ color: fg, fontFamily: kind === 'pri' ? fonts.textBold : fonts.textMedium, fontSize: 16 }, textStyle]}>
+      <Text style={[{ color: fg, fontFamily: kind === 'pri' || kind === 'danger' ? fonts.textBold : fonts.textMedium, fontSize: 16 }, textStyle]}>
         {label}
       </Text>
     </Pressable>

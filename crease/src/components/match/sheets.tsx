@@ -118,7 +118,7 @@ export function MoreSheet({ onEndInnings, onDelete, onClose }: { onEndInnings: (
         <Txt variant="mute">This removes every ball scored. It can’t be undone.</Txt>
         <Actions>
           <Button label="Keep it" onPress={onClose} />
-          <Button kind="pri" label="Delete" onPress={onDelete} />
+          <Button kind="danger" label="Delete" onPress={onDelete} />
         </Actions>
       </View>
     );

@@ -37,7 +37,8 @@ Do not add other libraries without asking and explaining why.
 flow and design. Open it in a browser to see how it behaves.
 
 ## Design
-- Look: a ground scoreboard. Logo: chalk "SK" + red bar on board green. Board green #0b3b2c, chalk white #f3f7ef, ball red #d7263d accent.
+- Look: a ground scoreboard, Indian feel. Navy #0f2557 board, saffron #ff9933 accent (buttons, highlights; #c45c00 for saffron text on white), white text, red #d7263d only for wickets/errors/Live. All colours live in src/theme.ts.
+- Logo: white "SK" + saffron bar + saffron dot on navy. Brand kit (profile, banner, logos) in assets/brand/. Never use the Indian flag, tricolour or Ashoka Chakra in branding (protected national symbols).
 - Fonts: Barlow Condensed for numbers/headings, Inter for text.
 - Big tap targets (at least 44px; scoring keys about 64px tall) — people score standing at the ground.
 - Support light and dark mode. Clean and simple: no gradients, no clutter.
@@ -63,3 +64,4 @@ Record important decisions at the bottom of this file with a date.
 - 2026-11-28: Deployment: website via EAS Hosting (`npm run deploy:web`, web output "single"), Android APK via EAS Build (`npm run build:apk`, eas.json "preview" profile). App id `com.knightayush.crease`. Steps in DEPLOY.md.
 - 2026-11-28: Renamed to ScoreKaro and went multi-sport (user's decision after research: one app, sport by sport; Kabaddi next). New "SK" logo. Matches now have `sport` (missing = cricket). App id changed to `com.knightayush.scorekar` before the first APK. Expo slug stays `crease` (linked EAS project @knight_ayush/crease) and storage keys stay `crease.*` so saved matches are kept. Website subdomain not renamed yet (only 3 renames allowed) — wait for the final name.
 - 2026-11-28: Final name ScoreKar (ScoreKaro was taken). App id `com.knightayush.scorekar` (set before the first APK).
+- 2026-11-28: Colours changed to navy + saffron (user chose option A of 3 for an India-friendly look). Logo and brand kit regenerated. Primary buttons are saffron with dark text; the Out key and Delete use red ('danger').

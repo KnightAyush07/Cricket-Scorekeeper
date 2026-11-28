@@ -13,7 +13,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0b3b2c",
+        "backgroundColor": "#0f2557",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -27,15 +27,15 @@
       "name": "ScoreKar – free sports scoring",
       "shortName": "ScoreKar",
       "description": "Free ball-by-ball and point-by-point scoring for local cricket and more.",
-      "themeColor": "#0b3b2c",
-      "backgroundColor": "#0b3b2c"
+      "themeColor": "#0f2557",
+      "backgroundColor": "#0f2557"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0b3b2c",
+          "backgroundColor": "#0f2557",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }

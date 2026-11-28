@@ -162,7 +162,7 @@ export default function MatchScreen() {
         <View style={s.row4}>{[0, 1, 2, 3].map(key)}</View>
         <View style={[s.row4, { marginTop: 8 }]}>
           {[4, 6, 5].map(key)}
-          <Button kind="pri" label="Out" onPress={() => setSheet('wicket')} style={s.key} textStyle={[s.keyText, { fontSize: 24 }]} />
+          <Button kind="danger" label="Out" onPress={() => setSheet('wicket')} style={s.key} textStyle={[s.keyText, { fontSize: 24 }]} />
         </View>
         <View style={[s.row4, { marginTop: 8 }]}>
           <Button label="Undo" onPress={undo} disabled={!m.events.length} style={{ flex: 1 }} textStyle={{ fontSize: 14 }} />
@@ -192,7 +192,7 @@ export default function MatchScreen() {
       <View style={[s.tabs, { borderBottomColor: c.line }]} accessibilityRole="tablist">
         {(['score', 'card'] as const).map(t => (
           <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: tab === t }}
-            style={[s.tab, { borderBottomColor: tab === t ? c.red : 'transparent' }]}>
+            style={[s.tab, { borderBottomColor: tab === t ? c.accent : 'transparent' }]}>
             <Text style={{ fontFamily: fonts.textBold, fontSize: 16, color: tab === t ? c.ink : c.mute }}>
               {t === 'score' ? 'Scoring' : 'Scorecard'}
             </Text>

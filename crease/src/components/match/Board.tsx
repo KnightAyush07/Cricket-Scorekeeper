@@ -22,18 +22,18 @@ export function Board({ S, config, logos }: { S: MatchState; config: MatchConfig
     if (S.cur === 1 && S.target !== null) {
       const left = config.overs * 6 - I.balls, req = S.target - I.runs;
       need = S.phase === 'done' && S.result
-        ? <Text style={[s.need, { color: c.redSoft, fontFamily: fonts.textBold }]}>{S.result.text}</Text>
+        ? <Text style={[s.need, { color: c.accentSoft, fontFamily: fonts.textBold }]}>{S.result.text}</Text>
         : (
           <Text style={[s.need, chalk]}>
-            Need <Text style={{ color: c.redSoft, fontFamily: fonts.textBold }}>{req}</Text> from{' '}
-            <Text style={{ color: c.redSoft, fontFamily: fonts.textBold }}>{left}</Text> ball{left === 1 ? '' : 's'}
+            Need <Text style={{ color: c.accentSoft, fontFamily: fonts.textBold }}>{req}</Text> from{' '}
+            <Text style={{ color: c.accentSoft, fontFamily: fonts.textBold }}>{left}</Text> ball{left === 1 ? '' : 's'}
             {' · '}Req. rate {left ? (req * 6 / left).toFixed(2) : '–'} · Target {S.target}
           </Text>
         );
     }
   }
   return (
-    <View style={[s.board, { backgroundColor: c.board, borderBottomColor: c.red }]}>
+    <View style={[s.board, { backgroundColor: c.board, borderBottomColor: c.accent }]}>
       <View style={s.teamRow}>
         <TeamLogo name={config.teams[batIdx]} uri={logos[batIdx]} size={24} ring={c.chalk2} />
         <Text style={[s.team, chalk2, { flex: 1 }]} numberOfLines={1}>{team}</Text>
@@ -57,7 +57,7 @@ export function PlayersBox({ I }: { I: Innings }) {
     return (
       <View style={[s.p, { borderTopColor: c.line }]} key={b.name}>
         <Text style={[s.nm, { color: c.ink }]} numberOfLines={1}>
-          {b.name}{onStrike && <Text style={{ color: c.red }}> *</Text>}
+          {b.name}{onStrike && <Text style={{ color: c.accentText }}> *</Text>}
         </Text>
         <Text style={[s.st, { color: c.ink }]}>
           {b.r} <Text style={[s.small, { color: c.mute }]}>({b.b}){extra}</Text>
@@ -91,9 +91,9 @@ export function OverChips({ balls }: { balls: string[] }) {
     <>
       {balls.map((x, i) => {
         const w = x.includes('W'), big = x === '4' || x === '6';
-        const bg = w ? c.red : big ? c.board : c.card, fg = w ? '#fff' : big ? c.chalk : c.ink;
+        const bg = w ? c.red : big ? c.boardKey : c.card, fg = w ? '#fff' : big ? c.chalk : c.ink;
         return (
-          <Text key={i} style={[s.ch, { backgroundColor: bg, color: fg, borderColor: w ? c.red : big ? c.board : c.line }]}>{x}</Text>
+          <Text key={i} style={[s.ch, { backgroundColor: bg, color: fg, borderColor: w ? c.red : big ? c.boardKey : c.line }]}>{x}</Text>
         );
       })}
     </>

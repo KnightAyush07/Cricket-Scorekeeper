@@ -12,8 +12,10 @@ Currently, two official plugins are available:
 `public/apex-mayhem.html` is a standalone top-down open-wheel racing game for 1–4 players on one screen, with controller support (Gamepad API).
 
 - Play: open `public/apex-mayhem.html` directly in Chrome, Edge or Firefox, or run `npm run dev` and visit `/apex-mayhem.html`.
-- Controllers: press **A** to join, **Start** to race. Left stick steers, **RT** gas, **LT** brake, **RB** boost.
+- Controllers: press **A** to join, **Start** to race. Left stick steers, **RT** gas, **LT** brake, **RB** battery boost. In the menu, the D-pad picks and changes settings.
 - Keyboard: player 1 joins with **Space** (WASD + Left Shift), player 2 with **Right Shift** (arrows + Right Shift or /).
-- Features: 3 tracks, AI opponents, laps, tyre wear, pit stops, boost and slipstream.
+- Features: 3 tracks, AI opponents, qualifying, single races or a 3-round championship, tyre wear, pit stops and slipstream.
+- **Real rules mode** (simplified from the real sporting rules): 25-18-15-12-10-8-6-4-2-1 points, qualifying sets the grid, Soft/Medium/Hard tyres with a two-compound rule, track-limits warnings and 5 s penalties, jump-start penalty, battery energy with Overtake Mode, blue flags, and the 90% classification rule. An **Arcade** mode skips these for quick races.
+- Tyre choice: **LB** on a controller, **Q** (keyboard 1) or **.** (keyboard 2).
 
 All teams, drivers and tracks are fictional.

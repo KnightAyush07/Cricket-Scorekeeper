@@ -23,5 +23,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Third-party: the 3D version loads three.js (MIT License, Copyright 2010-2021
-three.js authors) from cdnjs.cloudflare.com at runtime.
+Third-party:
+- The 3D version loads three.js (MIT License, Copyright 2010-2021 three.js
+  authors) from cdnjs.cloudflare.com at runtime.
+- Circuit outlines in the 3D version are derived from the f1-circuits dataset
+  (https://github.com/bacinger/f1-circuits), MIT License, Copyright (c)
+  2019-2025 Tomislav Bacinger. Those outlines are unofficial and are not
+  associated with, approved or endorsed by Formula 1 or the circuit owners.
+  Circuits are named by location only.

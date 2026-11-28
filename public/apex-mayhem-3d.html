@@ -141,7 +141,8 @@ body.menu #mini{display:none}
     <div class="overlay" id="lobby">
       <div class="panel">
         <h1>APEX <em>MAYHEM</em></h1>
-        <p class="sub">3D open-wheel racing for up to 4 players in split-screen, with real race rules. Plug in controllers, press <kbd>A</kbd> to join.</p>
+        <p class="sub">3D open-wheel racing on 8 real-world circuit layouts, up to 22 cars and 4 players in split-screen, with real race rules. Plug in controllers, press <kbd>A</kbd> to join.</p>
+        <p class="sub" style="font-size:12px;margin-top:-10px">Circuit outlines: unofficial traces from the <i>f1-circuits</i> dataset by Tomislav Bacinger (MIT licence), named by location and flat (no elevation). Not affiliated with or endorsed by Formula 1 or the circuit owners.</p>
 
         <h2>Race settings</h2>
         <div class="settings" id="settings"></div>
@@ -156,7 +157,7 @@ body.menu #mini{display:none}
             <li><b>Battery</b> charges when you brake. Cross the line within 1 s of the car ahead (from lap 3) for <b>Overtake Mode</b>: extra energy.</li>
             <li><b>Blue flag</b> – when the leader is about to lap you, let them through.</li>
             <li><b>Classification</b> – complete 90% of the winner's laps or you are not classified (no points).</li>
-            <li><b>Pit lane</b> speed limit; time penalties are added to your race time.</li>
+            <li><b>Pit lane</b> speed limit 80 km/h; time penalties are added to your race time.</li>
             <li><b>Weather</b> – Intermediate (green) and Wet (blue) tyres for rain. Once you use them, the two-compound rule no longer applies.</li>
             <li><b>Virtual Safety Car</b> after a breakdown: stay below 160 km/h or get a 5 s penalty. Pitting under VSC costs less time.</li>
             <li><b>Damage</b> – big hits break your front wing (less grip). A new nose at your pit stop adds about 3.5 s.</li>
@@ -214,13 +215,22 @@ body.menu #mini{display:none}
 "use strict";
 if(typeof THREE==="undefined"){ document.querySelector("#lobby .panel").insertAdjacentHTML("afterbegin",'<p class="note" style="margin:0 0 12px">The 3D engine (three.js) could not load from cdnjs.cloudflare.com. Check your internet connection and reload the page.</p>'); throw new Error("three.js did not load"); }
 // ---------- constants ----------
-const TS = 1, W = 9000, H = 6200;   // world size: about 1 unit = 0.19 m, circuits are 5-6 km
+const TS = 1, W = 9902, H = 14549;   // world size in units; 1 unit = 0.19 m
 const S = 8;                        // track sample spacing (world units)
 const HW = 34;                      // track half width
 const PIT_OFF = 74, PHW = 17;       // pit lane offset from centre line, pit lane half width
-const VMAX = 440, ACC = 360, BRK = 720, TURN = 3.0;
-const R_CAR = 12, PIT_LIMIT = 130, AI_BRAKE = 430;
-const PIT_BEFORE = 200, PIT_AFTER = 60, PIT_RAMP = 28, BOX_A = 92, BOX_B = 110, BOX_C = 101, SERVICE_TIME = 2.4;
+const U = 1/0.19, GU = 9.81*U;          // units per metre; 1 g in units/s²
+const MASS = 800, P_BASE = 580000, P_BOOST = 100000, P_OTM = 40000;   // kg, watts
+const KDR = (0.5*1.225*1.186/MASS)/U;   // aerodynamic drag: a = KDR*v²  (CdA 1.19 m²)
+const KDF = (0.5*1.225*5.0/MASS)/U;     // downforce: extra normal load = KDF*v²  (ClA 5.0 m²)
+const MU_LAT = 1.85, MU_BRK = 1.5, MU_TRAC = 1.15, R_LOCK = 9*U;   // about 2.4 g at 100 km/h, 4 g at 200, 5-6 g in fast corners
+const VMAX = 334/3.6*U;                 // about 334 km/h top speed without battery boost (power vs drag)
+const latMax=(v,mu)=>mu*(GU+KDF*v*v);
+const omegaMax=(v,mu)=>{ v=Math.max(v,1); return Math.min(v/R_LOCK, latMax(v,mu)/v); };
+const cornerSpeed=(R,mu)=>{ const d=1-mu*KDF*R; return d<=0.02?1e9:Math.sqrt(mu*GU*R/d); };
+const brakeDecel=(v,mu)=>mu*(GU+KDF*v*v)+KDR*v*v;
+const R_CAR = 12, PIT_LIMIT = 80/3.6*U, AI_BRAKE = 430;   // pit-lane limit 80 km/h
+const SERVICE_TIME = 2.4;   // pit-lane length, entry ramp and box position are fitted to each circuit's pit straight (see buildTrack)
 const KMH = 0.684;
 const STEP = 1/120;
 
@@ -233,6 +243,9 @@ const TEAMS = [
   {name:"Rusty Spanner Motorsport", color:"#b9c4cc", wing:"#c1272d", helmet:"#c1272d"},
   {name:"Tofu Speed Lab",      color:"#efe7d2", wing:"#2a9d8f", helmet:"#2a9d8f"},
   {name:"Chaos Pistons",       color:"#9b5de5", wing:"#f4f4f4", helmet:"#00f5d4"},
+  {name:"Pigeon Post Racing",  color:"#2ec4b6", wing:"#1d1d1d", helmet:"#ffffff"},
+  {name:"Midnight Muffin GP",  color:"#4361ee", wing:"#ffd60a", helmet:"#ffd60a"},
+  {name:"Cactus Cola Racing",  color:"#c1121f", wing:"#f4f4f4", helmet:"#8ac926"},
 ];
 const DRIVERS = [
   ["Penny Pitstop",0],["Gus Gearbox",0],
@@ -243,13 +256,23 @@ const DRIVERS = [
   ["Sid Slipstream",5],["Tina Torque",5],
   ["Kip Kerbhopper",6],["Fay Flatout",6],
   ["Max Brakesalot",7],["Dot Dashwood",7],
+  ["Lola Lockup",8],["Pete Paddock",8],
+  ["Gina Gravel",9],["Archie Apex",9],
+  ["Nina Nitro",10],["Bruno Backmarker",10],
 ].map(([name,team])=>({name,team}));
 const PLAYER_COLORS = ["#ffc629","#4cc9f0","#ff5d8f","#7bf1a8"];
 
+// Circuit outlines: unofficial traces from the f1-circuits dataset by Tomislav Bacinger (MIT licence), converted to game units.
+// Not affiliated with or endorsed by Formula 1 or the circuit owners. Circuits are named by location. Flat: no elevation data.
 const TRACK_DEFS = [
-  {name:"Pretzel Park", points:[[4000,5600],[2800,5600],[1800,5550],[1000,5350],[700,4900],[800,4400],[1300,4100],[1900,4200],[2400,4500],[2900,4300],[3100,3800],[2800,3300],[2200,3100],[1500,3000],[900,2700],[700,2100],[900,1500],[1500,1100],[2300,1000],[3100,1100],[4200,1000],[5300,950],[6300,1000],[7000,1300],[7300,1900],[7000,2500],[6300,2700],[5800,3100],[5900,3700],[6500,4000],[7300,4100],[7900,4500],[8000,5100],[7600,5500],[6800,5650],[5600,5650]]},
-  {name:"Noodle Ring", points:[[4500,5500],[3000,5500],[1800,5400],[900,5000],[500,4200],[600,3200],[1100,2500],[1900,2300],[2500,2700],[3000,3300],[3700,3400],[4200,2900],[4100,2200],[3600,1700],[3700,1000],[4500,700],[5600,800],[6500,600],[7500,700],[8200,1200],[8400,2000],[8000,2700],[7200,3000],[6800,3600],[7300,4200],[8100,4500],[8300,5100],[7800,5500],[6600,5550]]},
-  {name:"Spaghetti Junction", points:[[4200,5600],[3000,5600],[2000,5550],[1200,5300],[800,4700],[1100,4100],[1700,3900],[2200,4200],[2700,4600],[3300,4500],[3500,3900],[3100,3400],[2400,3300],[1600,3100],[1000,2600],[900,1900],[1300,1300],[2000,1000],[2700,1300],[3000,1900],[3600,2200],[4300,1900],[4600,1300],[5300,900],[6200,900],[7000,1200],[7400,1800],[7000,2400],[6300,2500],[5800,2900],[5900,3500],[6500,3700],[7200,3500],[7800,3800],[8000,4500],[7700,5200],[6900,5550],[5700,5600]]}
+  {name:"Monza", country:"Italy", km:5.793, points:[[1815.5,8807.8],[2007.7,6563.8],[2095.0,5623.1],[2104.4,5584.7],[2131.5,5562.6],[2165.1,5557.3],[2206.4,5562.6],[2245.4,5565.5],[2281.4,5562.6],[2306.0,5543.4],[2325.3,5516.0],[2330.2,5491.6],[2330.2,5464.2],[2194.1,4951.1],[2174.9,4811.5],[2167.5,4685.2],[2177.3,4547.9],[2228.2,3878.9],[2247.8,3769.5],[2272.0,3667.7],[2308.5,3558.3],[2356.8,3440.2],[2412.5,3325.0],[2494.9,3195.8],[2579.7,3089.4],[2694.1,2968.4],[2817.8,2861.3],[2955.9,2763.0],[3103.8,2678.1],[3271.0,2595.4],[3438.6,2537.8],[3623.0,2486.1],[3831.5,2450.0],[4045.0,2430.8],[4876.8,2359.8],[5895.5,2299.3],[5956.1,2294.1],[5987.7,2277.2],[6014.3,2249.9],[6047.9,2131.8],[6062.7,2099.2],[6086.8,2077.1],[6128.2,2063.7],[6266.3,2038.7],[6416.7,2006.1],[6630.2,1937.4],[7583.3,1619.2],[7665.6,1600.0],[7743.5,1600.0],[7818.5,1614.0],[7871.8,1635.5],[7923.0,1665.7],[7971.3,1698.9],[8032.0,1764.6],[8066.0,1816.4],[8090.2,1879.8],[8102.4,1950.8],[8143.4,2400.5],[8221.3,3168.5],[8218.8,3237.2],[8206.5,3281.4],[8187.3,3319.8],[8155.7,3347.1],[8097.5,3385.5],[7474.3,3720.0],[6967.4,4002.2],[6651.9,4175.0],[6499.1,4262.9],[6327.0,4383.3],[6203.2,4476.9],[6096.7,4570.0],[5543.5,5041.9],[5151.0,5395.6],[4321.2,6119.3],[3821.7,6555.7],[3753.7,6624.3],[3727.1,6668.0],[3722.1,6711.6],[3722.1,6764.0],[3739.3,6879.2],[3744.3,6942.0],[3744.3,7032.8],[3736.9,7082.2],[3717.2,7145.0],[3688.1,7218.9],[3639.8,7293.4],[3574.2,7370.2],[3499.2,7433.0],[3438.6,7479.6],[3407.0,7515.6],[3382.9,7564.5],[3360.7,7655.3],[3309.9,8069.5],[3256.7,8511.1],[2844.4,12470.7],[2827.2,12613.3],[2810.4,12679.6],[2776.4,12747.7],[2730.1,12802.9],[2676.8,12852.4],[2601.9,12901.3],[2519.5,12931.5],[2424.8,12948.4],[2344.5,12942.6],[2269.5,12926.3],[2182.3,12893.1],[2097.4,12854.7],[2034.3,12811.1],[1958.9,12753.5],[1874.1,12662.7],[1815.9,12580.7],[1765.1,12492.8],[1721.3,12388.7],[1680.3,12273.5],[1648.8,12155.4],[1634.0,12054.2],[1617.2,11900.6],[1614.8,11747.0],[1612.3,11601.5],[1604.9,11313.6],[1600.0,11061.1],[1604.9,10787.0],[1636.5,10428.1],[1755.3,9292.4]]},
+  {name:"Silverstone", country:"Great Britain", km:5.891, points:[[4818.5,1684.9],[5801.3,1600.0],[5976.0,1610.5],[6110.3,1654.7],[6197.8,1712.3],[6302.3,1832.7],[6368.2,1970.0],[6421.5,2142.8],[6496.4,2436.0],[6573.1,2724.0],[6617.7,3042.3],[6636.8,3242.4],[6662.4,3727.6],[6673.2,4141.8],[6690.1,4303.6],[6752.1,4454.8],[6869.1,4666.0],[6918.5,4786.5],[6916.3,4877.2],[6894.7,4983.7],[6728.7,5420.0],[6717.9,5595.7],[6743.4,5721.4],[6803.2,5828.4],[6967.4,6055.9],[7005.6,6160.6],[7009.9,6284.0],[6982.2,6396.3],[6882.1,6519.6],[6754.2,6610.4],[6579.2,6711.6],[6443.1,6791.3],[6346.9,6884.4],[6236.4,7068.2],[6018.8,7473.7],[4822.8,9659.5],[4430.7,10265.8],[4319.7,10414.1],[4230.4,10493.2],[4126.0,10545.6],[4017.2,10572.9],[3917.1,10564.8],[3806.2,10539.8],[3712.5,10499.1],[3629.4,10433.3],[3558.8,10328.6],[3537.5,10287.9],[3430.9,10057.5],[3311.7,9851.5],[3183.9,9681.6],[3096.4,9577.5],[2998.4,9470.4],[2825.5,9294.7],[2439.8,8836.9],[2401.3,8812.4],[2348.0,8806.6],[2295.1,8831.6],[2133.0,8977.1],[2077.5,8996.3],[2022.1,8990.5],[1975.3,8971.3],[1909.0,8908.4],[1838.8,8836.9],[1751.3,8721.7],[1687.5,8598.3],[1642.5,8472.1],[1604.3,8329.6],[1600.0,8272.0],[1610.8,8214.4],[1642.5,8159.7],[1719.2,8038.7],[2896.1,6514.4],[3160.5,6176.9],[3215.6,6113.5],[3311.7,6050.7],[3426.6,6023.3],[3520.6,6020.4],[3650.6,6031.5],[4012.9,6086.2],[4132.5,6100.1],[4256.0,6105.4],[4396.8,6086.2],[4524.6,6053.6],[4639.5,5990.2],[5390.1,5397.9],[5439.0,5365.3],[5498.8,5335.1],[5560.4,5329.3],[5607.2,5346.1],[5650.1,5384.5],[5675.6,5428.2],[5803.5,5872.7],[5842.0,5935.5],[5895.0,5973.9],[5956.9,5976.8],[6025.3,5946.5],[6067.8,5891.9],[6095.6,5834.3],[6148.9,5688.8],[6191.4,5565.5],[6223.4,5444.5],[6240.3,5326.9],[6251.1,5203.0],[6242.5,5074.4],[6216.9,5016.8],[6151.0,4943.0],[3718.7,2738.0],[3652.8,2696.7],[3560.9,2650.1],[3448.2,2633.8],[3330.8,2647.2],[3211.6,2704.8],[3168.7,2757.2],[3138.9,2834.0],[3089.9,3234.2],[3062.1,3316.3],[3002.7,3382.6],[2913.0,3426.2],[2815.1,3440.2],[2706.3,3412.3],[2629.6,3360.5],[2582.8,3300.0],[2546.4,3229.0],[2540.0,3152.2],[2555.1,3069.6],[2614.5,2935.2],[2927.8,2318.5],[3028.3,2200.4],[3126.2,2101.5],[3267.1,1981.1],[3381.9,1901.4],[3527.1,1840.9],[3652.8,1800.1],[3919.3,1767.0]]},
+  {name:"Spa-Francorchamps", country:"Belgium", km:7.004, points:[[3621.9,2743.8],[3024.5,1707.0],[3018.1,1660.5],[3044.6,1619.2],[3099.9,1600.0],[3161.4,1616.9],[3358.1,1715.2],[3835.4,1942.7],[4064.9,2082.9],[4303.8,2258.6],[4518.0,2436.6],[4687.8,2620.5],[5600.2,3700.8],[5664.4,3761.3],[5774.5,3829.4],[5971.2,3955.7],[6057.4,4040.6],[6130.2,4155.8],[6176.8,4260.5],[6207.8,4378.0],[6234.3,4595.1],[6249.6,4671.8],[6276.1,4742.8],[6326.8,4835.9],[6777.6,5552.1],[7064.6,6007.1],[7144.1,6176.9],[7194.9,6303.2],[7254.6,6506.2],[7614.7,7754.2],[8167.0,9649.1],[8295.0,10104.6],[8301.8,10178.5],[8288.3,10260.5],[8244.3,10326.3],[8180.1,10381.5],[8098.4,10425.2],[8049.8,10471.7],[8016.6,10526.4],[7990.1,10609.0],[7994.6,10691.0],[8105.1,11182.1],[8102.8,11267.0],[8085.3,11343.8],[8025.6,11428.8],[7954.7,11486.3],[6695.9,12350.3],[6616.4,12383.5],[6536.9,12385.8],[6453.0,12361.4],[6384.3,12311.9],[6335.8,12240.9],[6316.0,12169.4],[6311.5,12092.6],[6335.8,12021.0],[6379.8,11947.1],[6444.0,11895.3],[6994.1,11557.9],[7053.8,11497.4],[7086.6,11436.9],[7100.1,11365.9],[7093.4,11278.1],[6865.7,10614.2],[6795.2,10343.1],[6634.0,9506.5],[6554.5,9026.5],[6536.9,8944.5],[6497.0,8856.7],[6444.0,8785.1],[6364.5,8708.3],[6276.1,8650.7],[6179.0,8612.3],[6077.2,8596.0],[5748.0,8573.9],[5622.2,8587.9],[5507.3,8620.5],[5390.5,8669.9],[5295.3,8733.3],[5184.9,8834.6],[5114.3,8935.8],[5037.1,9081.2],[4725.5,9855.0],[4447.1,10543.3],[4387.4,10650.3],[4316.8,10724.2],[4219.8,10778.9],[4122.4,10806.2],[4032.1,10809.1],[3941.4,10789.9],[3864.1,10754.5],[3735.8,10671.8],[3651.8,10636.4],[3550.3,10620.1],[3448.8,10631.1],[3355.9,10660.8],[3276.4,10716.1],[3225.6,10778.9],[3163.7,10863.8],[2653.5,11659.1],[2602.8,11705.7],[2540.8,11738.8],[2465.8,11755.1],[2381.8,11749.9],[2309.1,11716.7],[1964.2,11467.1],[1761.2,11319.4],[1710.5,11253.6],[1657.5,11173.9],[1626.5,11097.1],[1604.5,11006.4],[1600.0,10913.3],[1615.3,10801.0],[1650.8,10705.0],[1697.0,10581.7],[1765.7,10394.9],[1884.7,10183.7],[2015.4,9999.9],[2213.9,9778.2],[2545.3,9457.1],[2739.7,9306.4],[2905.4,9210.4],[3758.2,8768.8],[3881.7,8692.0],[3998.9,8601.3],[4107.1,8500.0],[4199.6,8390.1],[4285.9,8274.9],[4400.8,8064.3],[4493.7,7861.2],[4705.7,7392.3],[4743.0,7290.5],[4765.4,7181.1],[4769.5,7043.8],[4747.5,6920.5],[4621.7,6599.3],[4484.8,6245.6],[4319.1,5804.0],[4276.9,5639.9],[4237.3,5445.0],[4213.1,5264.1],[4197.4,5110.5],[4148.9,4400.2],[4157.8,4353.6],[4186.6,4320.4],[4230.6,4309.4],[4305.6,4320.4],[4383.3,4320.4],[4436.2,4309.4],[4471.3,4271.0],[4480.3,4227.4],[4458.3,4169.8],[4186.6,3728.2]]},
+  {name:"Spielberg", country:"Austria", km:4.318, points:[[5996.9,5303.1],[5542.4,5422.9],[4416.8,5727.2],[4339.2,5733.0],[4287.5,5686.5],[4200.3,5518.9],[3924.6,5148.9],[3625.3,4726.5],[3390.2,4353.6],[3175.7,3985.9],[2824.8,3226.1],[2728.1,3023.6],[2579.6,2785.1],[2351.2,2507.6],[1972.0,2129.4],[1621.1,1780.9],[1600.0,1734.4],[1602.4,1684.9],[1642.6,1660.5],[1734.5,1644.2],[2021.8,1611.1],[2309.1,1600.0],[2605.9,1602.9],[2888.4,1630.3],[3215.9,1682.6],[4216.6,1874.6],[4673.4,1934.5],[5660.2,1975.8],[5740.6,2003.2],[5789.9,2057.9],[5808.6,2118.4],[5803.9,2181.8],[5778.0,2241.7],[5679.3,2381.9],[5601.3,2475.0],[5457.7,2601.3],[5300.1,2686.2],[5109.1,2749.0],[4901.8,2782.2],[4685.4,2768.2],[3844.6,2633.8],[3731.6,2647.8],[3639.7,2680.4],[3559.7,2735.7],[3488.9,2809.5],[3444.3,2897.4],[3420.4,2993.4],[3416.0,3081.2],[3430.0,3177.2],[3455.8,3248.2],[3863.3,3955.7],[3931.7,4030.1],[4040.0,4098.2],[4164.9,4126.1],[4285.1,4115.1],[4412.0,4062.7],[4490.0,3999.9],[4570.0,3901.0],[4645.2,3805.0],[4725.5,3722.9],[4821.8,3657.2],[4934.8,3590.9],[5092.8,3533.3],[5257.5,3497.8],[6562.3,3470.5],[7565.8,3446.0],[7671.6,3448.3],[7775.1,3484.4],[7860.2,3547.2],[7928.3,3632.2],[7980.0,3744.5],[8184.9,4430.4],[8196.9,4493.2],[8184.9,4539.8],[8161.5,4575.9],[8081.5,4638.7],[7975.6,4701.5],[7838.8,4770.2],[7683.6,4835.9],[7499.7,4896.4]]},
+  {name:"Budapest", country:"Hungary", km:4.381, points:[[3007.7,6378.8],[1955.7,5543.4],[1644.7,5301.9],[1616.6,5255.4],[1600.0,5208.8],[1604.7,5156.5],[1625.7,5115.8],[1656.1,5088.4],[1696.0,5069.2],[1754.5,5060.5],[1841.1,5060.5],[2082.1,5066.3],[2243.4,5093.6],[2390.8,5137.3],[2545.3,5197.8],[2662.3,5263.5],[2750.8,5324.0],[3609.6,5998.9],[3672.4,6031.5],[3733.3,6045.5],[3794.2,6045.5],[3843.6,6028.6],[3897.3,6009.4],[3939.2,5976.8],[3974.4,5938.4],[3997.7,5902.9],[4018.6,5853.5],[4025.7,5784.8],[4023.4,5746.4],[4004.8,5694.1],[3988.6,5642.3],[3742.8,5228.0],[3717.1,5151.2],[3712.3,5090.7],[3726.6,5039.0],[3745.1,4973.2],[3768.5,4912.7],[4040.0,4375.1],[4521.7,3407.0],[4608.3,3253.4],[4709.0,3119.1],[4835.1,2973.6],[4860.8,2932.9],[4879.8,2891.6],[4884.1,2845.0],[4870.3,2792.7],[4650.6,1970.0],[4645.8,1907.2],[4652.5,1846.7],[4669.1,1786.2],[4694.8,1728.6],[4741.4,1682.0],[4797.6,1640.7],[4856.1,1611.1],[4914.5,1600.0],[4987.3,1602.3],[5057.2,1619.2],[5141.8,1654.7],[5237.4,1715.2],[5305.4,1761.7],[5384.8,1819.3],[5469.0,1885.1],[5574.5,1994.5],[6023.5,2477.3],[6044.4,2523.9],[6051.5,2560.0],[6049.2,2598.4],[6025.9,2630.9],[5988.3,2666.4],[5957.9,2696.7],[5946.4,2724.0],[5948.8,2773.5],[5960.2,2828.2],[6123.9,3440.2],[6159.0,3522.2],[6184.7,3555.4],[6210.4,3585.1],[6245.6,3613.0],[6287.9,3626.4],[6367.3,3642.7],[6706.4,3692.1],[6776.7,3719.5],[6821.0,3749.7],[6858.5,3780.0],[6891.3,3832.3],[6902.8,3878.9],[6917.0,3933.6],[6917.0,3994.1],[6905.2,4059.8],[6821.0,4649.2],[6818.6,4753.9],[6825.7,4819.6],[6844.3,4887.7],[6870.4,4954.0],[7202.4,5480.5],[7235.2,5559.7],[7242.3,5614.9],[7244.6,5666.7],[7237.5,5721.4],[7225.7,5776.7],[7202.4,5826.1],[7164.8,5875.0],[6594.1,6511.5],[6086.7,7095.6],[5913.6,7287.6],[5871.3,7312.0],[5831.8,7317.8],[5794.3,7312.0],[5761.5,7292.8],[5728.7,7263.1],[5382.5,6873.3],[5326.3,6818.7],[5062.0,6604.6],[5015.3,6580.1],[4968.7,6560.9],[4912.2,6552.8],[4863.2,6558.0],[4797.6,6588.3],[4758.0,6631.9],[4730.0,6679.0],[4713.4,6719.7],[4709.0,6775.0],[4715.8,6829.7],[4739.1,6881.5],[4769.5,6922.8],[5291.2,7339.9],[5387.2,7427.2],[5415.3,7474.3],[5436.2,7540.1],[5445.7,7616.9],[5438.6,7687.8],[5415.3,7748.4],[5387.2,7805.9],[5342.9,7855.4],[5270.2,7901.9],[5195.5,7932.2],[5113.7,7943.3],[5027.2,7932.2],[4949.7,7901.9],[4877.4,7852.5]]},
+  {name:"Zandvoort", country:"Netherlands", km:4.259, points:[[2225.4,3579.8],[2799.3,2202.2],[3017.4,1696.6],[3066.8,1640.7],[3133.7,1609.3],[3206.6,1600.0],[3274.2,1614.0],[3337.8,1657.0],[3382.2,1711.1],[3405.8,1778.6],[3407.6,1853.7],[3344.3,1999.7],[3162.3,2439.5],[3103.6,2644.3],[3080.0,2857.8],[3092.5,3058.0],[3073.6,3139.4],[3028.9,3194.1],[2939.5,3266.2],[2843.3,3304.1],[2577.6,3407.0],[2509.3,3458.2],[2490.7,3533.9],[2488.2,3601.9],[2515.8,3671.2],[2567.3,3720.6],[2631.6,3746.8],[2730.3,3744.5],[3217.0,3590.3],[3443.0,3548.4],[3637.9,3542.0],[3810.2,3554.8],[3973.3,3582.2],[4089.5,3617.6],[4279.7,3657.8],[4455.3,3672.9],[4579.7,3647.3],[4729.5,3608.3],[4909.8,3518.2],[5121.5,3380.9],[5264.8,3313.4],[5392.5,3276.7],[5560.9,3258.1],[5693.6,3261.0],[6246.8,3294.8],[6374.4,3323.8],[6492.8,3382.6],[6576.8,3454.2],[6630.8,3530.4],[6683.4,3617.6],[6711.3,3718.3],[6720.2,3824.8],[6710.2,3928.9],[6679.4,4034.8],[6612.9,4150.0],[6358.7,4494.4],[6265.0,4647.4],[6052.6,5103.0],[5950.7,5138.4],[5824.8,5153.0],[5704.3,5147.2],[5562.4,5123.3],[5415.0,5073.3],[5257.3,4998.2],[5101.1,4887.7],[5004.5,4781.2],[4987.0,4716.1],[5002.4,4647.4],[5062.5,4561.3],[5148.3,4506.6],[5274.5,4460.7],[5490.1,4426.9],[5697.9,4375.1],[5887.4,4303.0],[5992.2,4229.7],[6031.9,4141.8],[6037.2,4045.8],[6003.2,3950.4],[5915.6,3863.7],[5837.0,3836.4],[5428.3,3786.9],[5016.7,3788.1],[4579.4,3840.5],[4209.6,3933.0],[3980.8,4004.5],[3728.3,4097.6],[3487.0,4199.4],[3290.3,4315.2],[3218.1,4346.0],[3166.6,4336.2],[3118.3,4269.8],[3066.8,4173.3],[2996.0,4129.6],[2905.2,4126.1],[2816.5,4167.4],[2769.3,4230.9],[2747.5,4298.9],[2769.3,4437.4],[2967.4,5585.8],[2971.7,5662.6],[2949.9,5741.2],[2914.8,5807.5],[2880.9,5850.0],[2796.8,5906.4],[2707.1,5926.8],[2326.6,5933.2],[2249.0,5929.1],[2136.0,5911.6],[2019.1,5873.8],[1922.9,5830.2],[1794.9,5730.1],[1711.6,5619.6],[1654.7,5524.8],[1613.2,5396.8],[1600.0,5284.5],[1611.8,5101.2],[1646.8,4970.9],[2195.7,3648.5]]},
+  {name:"São Paulo", country:"Brazil", km:4.309, points:[[1938.5,5536.4],[2247.5,6723.8],[2280.3,6848.9],[2313.0,6921.0],[2387.0,7030.4],[2425.1,7061.3],[2479.8,7083.4],[2534.0,7083.9],[2593.6,7071.7],[2624.7,7055.4],[2721.2,6967.0],[2815.1,6863.4],[2852.1,6836.1],[2900.4,6819.2],[2949.2,6816.3],[3020.1,6839.0],[3170.3,6930.4],[3289.4,6979.2],[3377.9,7001.9],[3458.9,7012.4],[3532.9,7016.5],[3641.8,7003.7],[3725.0,6985.6],[3827.5,6949.0],[3923.5,6893.7],[4018.4,6819.8],[4095.2,6739.5],[4155.8,6654.0],[4200.8,6573.7],[4238.4,6483.5],[4385.4,6001.2],[4447.6,5759.2],[4553.8,5348.5],[4683.7,4823.7],[4911.7,3963.8],[4993.8,3653.7],[5051.7,3436.1],[5078.5,3334.9],[5088.7,3270.9],[5082.3,3211.0],[5067.3,3170.2],[5034.5,3122.0],[4975.5,3081.2],[4906.9,3052.7],[4807.6,3032.4],[4510.9,2974.2],[4395.1,2961.4],[4323.2,2966.6],[4235.2,2978.8],[4152.0,3003.3],[4078.5,3046.3],[4008.8,3087.1],[3939.0,3144.1],[3872.0,3218.0],[3780.2,3333.7],[3478.7,3738.1],[3301.7,3987.1],[3151.0,4200.0],[2985.7,4415.3],[2898.8,4535.1],[2831.8,4625.3],[2785.1,4676.5],[2733.0,4708.5],[2659.0,4734.7],[2577.5,4745.2],[2455.1,4742.2],[2373.6,4728.9],[2308.7,4708.5],[2250.7,4682.3],[2151.5,4628.8],[2102.1,4585.2],[2069.4,4542.1],[2037.8,4479.9],[2013.6,4395.5],[1983.6,4271.0],[1958.9,4157.0],[1925.6,3947.5],[1919.2,3860.8],[1920.8,3773.0],[1941.7,3706.1],[1975.5,3672.3],[1999.1,3660.1],[2028.6,3650.2],[2068.9,3645.6],[2111.3,3656.0],[2155.8,3673.5],[2276.0,3764.3],[2324.2,3792.8],[2361.8,3808.5],[2402.0,3816.6],[2439.1,3819.5],[2479.8,3814.3],[2535.6,3793.9],[2601.6,3739.8],[2638.6,3685.1],[2658.5,3625.2],[2661.7,3574.0],[2653.6,3514.7],[2631.1,3468.1],[2579.6,3393.1],[2532.9,3346.5],[2368.2,3186.5],[2283.5,3090.0],[2225.0,3003.9],[2182.6,2888.7],[2149.9,2745.5],[2134.9,2658.9],[2126.8,2580.9],[2132.2,2516.9],[2157.4,2473.3],[2178.3,2447.1],[2212.1,2436.0],[2240.0,2429.0],[2276.0,2434.9],[2317.8,2451.7],[2519.0,2679.2],[2692.8,2870.0],[2722.8,2894.5],[2787.8,2939.3],[2847.3,2965.5],[2896.7,2980.0],[2957.3,2989.9],[3013.6,2996.3],[3078.5,2996.9],[3180.5,2982.3],[3258.3,2957.3],[3340.9,2910.2],[3424.6,2842.7],[3471.2,2781.6],[3521.1,2713.0],[3654.7,2504.1],[3802.2,2258.6],[3969.1,1990.4],[3979.8,1959.0],[3982.5,1921.7],[3972.3,1885.1],[3953.0,1845.5],[3916.0,1811.2],[3828.5,1765.8],[3701.4,1719.8],[3443.3,1623.3],[3392.9,1609.9],[3328.5,1600.0],[3198.7,1614.0],[3085.0,1633.2],[2836.0,1686.1],[2753.4,1714.0],[2589.3,1782.1],[2508.3,1817.6],[2315.1,1921.1],[2238.4,1972.9],[2173.0,2031.1],[2106.4,2092.2],[2052.3,2155.6],[2004.0,2230.1],[1960.0,2324.9],[1924.6,2426.1],[1868.8,2632.7],[1808.2,2892.7],[1767.9,3137.7],[1698.7,3398.9],[1654.2,3595.5],[1615.6,3731.7],[1602.7,3830.6],[1600.0,3965.0],[1607.5,4124.4],[1625.2,4243.7],[1655.3,4382.7],[1707.3,4582.8],[1859.1,5217.0]]},
+  {name:"Sakhir", country:"Bahrain", km:5.412, points:[[1737.4,4578.2],[1786.9,2814.8],[1833.7,1659.9],[1855.9,1608.1],[1902.2,1600.0],[1952.2,1613.4],[1989.6,1640.7],[2229.6,1882.2],[2294.9,1906.6],[2366.5,1901.4],[2784.0,1767.0],[2884.0,1755.9],[2974.6,1761.7],[5713.2,2288.3],[5806.9,2315.6],[5856.9,2367.4],[5869.0,2433.7],[5859.5,2496.5],[5828.5,2567.5],[5769.5,2639.1],[5701.1,2696.7],[5607.4,2768.2],[5277.3,3012.0],[5011.9,3286.0],[4946.7,3349.4],[4894.0,3439.6],[4775.6,3706.1],[4735.0,3763.7],[4672.4,3804.4],[4610.3,3837.6],[4510.8,3848.6],[4211.2,3799.2],[4130.1,3802.1],[4046.4,3818.4],[3977.5,3853.9],[3893.8,3930.6],[3285.7,4695.7],[3226.7,4748.1],[3142.5,4761.4],[3089.9,4720.7],[3070.9,4638.1],[3074.1,4512.4],[3220.4,3645.6],[3304.7,3102.8],[3317.3,2995.7],[3301.5,2896.8],[3279.9,2822.9],[3236.2,2749.0],[2986.7,2534.9],[2952.5,2518.6],[2915.1,2529.1],[2893.5,2567.5],[2802.9,3237.2],[2778.2,3684.0],[2734.5,4487.4],[2703.4,5326.9],[2671.9,6092.0],[2684.5,6217.7],[2734.5,6292.1],[2812.4,6332.9],[2921.4,6355.0],[3033.5,6346.8],[3173.6,6319.5],[3317.3,6250.8],[3438.4,6165.9],[3556.8,6045.5],[3629.0,5927.4],[3762.7,5581.8],[3837.4,5436.3],[3909.0,5351.4],[4002.7,5274.6],[4114.9,5205.9],[4270.7,5167.5],[4441.8,5164.6],[4563.4,5192.6],[4725.6,5269.3],[5152.5,5480.0],[5239.9,5543.4],[5314.7,5617.3],[5352.0,5685.9],[5398.4,5762.7],[5398.4,5831.4],[5361.0,5902.3],[5286.2,5973.9],[5183.6,6050.7],[1949.0,7849.6],[1890.1,7879.8],[1796.4,7882.7],[1755.8,7844.3],[1612.6,7542.4],[1600.0,7422.0],[1603.2,7194.5],[1643.7,5946.5]]}
 ];
 
 // ---------- helpers ----------
@@ -261,14 +284,8 @@ const smooth = x => x*x*(3-2*x);
 function cr(p0,p1,p2,p3,t,t2,t3){ return 0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3); }
 
 // ---------- track building ----------
-function omegaAt(v){ return TURN*Math.min(1,v/110)*(1-0.4*Math.min(1,v/VMAX)); }
 function buildTrack(def){
-  const cp = def.points.map(p=>[p[0]*TS,p[1]*TS]), n = cp.length, dense = [];
-  for(let i=0;i<n;i++){
-    const p0=cp[(i-1+n)%n], p1=cp[i], p2=cp[(i+1)%n], p3=cp[(i+2)%n];
-    for(let j=0;j<40;j++){ const t=j/40, t2=t*t, t3=t2*t;
-      dense.push([cr(p0[0],p1[0],p2[0],p3[0],t,t2,t3), cr(p0[1],p1[1],p2[1],p3[1],t,t2,t3)]); }
-  }
+  const cp = def.points.map(p=>[p[0]*TS,p[1]*TS]), n = cp.length, dense = cp.map(q=>q.slice());   // straight segments between surveyed points, smoothed below
   const pts=[dense[0].slice()]; let need=S;
   for(let i=0;i<dense.length;i++){
     const a=dense[i], b=dense[(i+1)%dense.length];
@@ -277,26 +294,58 @@ function buildTrack(def){
     need -= (len-pos);
   }
   const last=pts[pts.length-1]; if(Math.hypot(last[0]-pts[0][0], last[1]-pts[0][1]) < S*0.6) pts.pop();
+  // smooth out tracing noise (a few metres) so corners keep their real shape without false kinks
+  for(let it=0;it<4;it++){ const n=pts.length, cp2=pts.map(q=>q.slice());
+    for(let i=0;i<n;i++){ let sx=0,sy=0; for(let o=-4;o<=4;o++){ const q=cp2[(i+o+n)%n]; sx+=q[0]; sy+=q[1]; } pts[i][0]=sx/9; pts[i][1]=sy/9; } }
+  // round off only corners tighter than ~15 m radius (tracing errors at chicanes), leaving the rest as traced
+  { const n=pts.length, RMIN=15*U, hd=i=>{ const a=pts[(i-1+n)%n], b=pts[(i+1)%n]; return Math.atan2(b[1]-a[1],b[0]-a[0]); };
+    for(let it=0;it<120;it++){ let any=false; const cp2=pts.map(q=>q.slice());
+      for(let i=0;i<n;i++){ const kk=Math.abs(wrapA(hd((i+3)%n)-hd((i-3+n)%n)))/(6*S); if(kk<=1/RMIN) continue; any=true;
+        for(let o=-5;o<=5;o++){ const j=(i+o+n)%n; let sx=0,sy=0; for(let w=-3;w<=3;w++){ const q=cp2[(j+w+n)%n]; sx+=q[0]; sy+=q[1]; } pts[j][0]=sx/7; pts[j][1]=sy/7; } }
+      if(!any) break; } }
   const N=pts.length, ang=new Float32Array(N), nx=new Float32Array(N), ny=new Float32Array(N), k=new Float32Array(N);
   for(let i=0;i<N;i++){ const a=pts[(i-1+N)%N], b=pts[(i+1)%N]; ang[i]=Math.atan2(b[1]-a[1], b[0]-a[0]); nx[i]=-Math.sin(ang[i]); ny[i]=Math.cos(ang[i]); }
-  for(let i=0;i<N;i++){ k[i]=Math.abs(wrapA(ang[(i+4)%N]-ang[(i-4+N)%N]))/(8*S); }
+  for(let i=0;i<N;i++){ k[i]=Math.abs(wrapA(ang[(i+6)%N]-ang[(i-6+N)%N]))/(12*S); }
+  // racing line: relax a path towards minimum curvature while staying inside the track (outside–apex–outside)
+  const rl=new Float32Array(N), LIM=HW-12;
+  // minimum-curvature line: each point moves to where the bend through its neighbours is smoothest
+  const qx=i=>pts[i][0]+nx[i]*rl[i], qy=i=>pts[i][1]+ny[i]*rl[i];
+  for(const d of [48,24,12,6,3]) for(let it=0;it<60;it++) for(let i=0;i<N;i++){
+    const a1=(i-d+N)%N, a2=(i-2*d+N)%N, b1=(i+d)%N, b2=(i+2*d)%N;
+    const mx=(-qx(a2)+4*qx(a1)+4*qx(b1)-qx(b2))/6, my=(-qy(a2)+4*qy(a1)+4*qy(b1)-qy(b2))/6;
+    const o=(mx-pts[i][0])*nx[i]+(my-pts[i][1])*ny[i]; rl[i]=clamp(rl[i]+0.5*(o-rl[i]),-LIM,LIM); }
+  const rk=new Float32Array(N); { const ra=new Float32Array(N), q=i=>[pts[i][0]+nx[i]*rl[i], pts[i][1]+ny[i]*rl[i]];
+    for(let i=0;i<N;i++){ const a=q((i-1+N)%N), b=q((i+1)%N); ra[i]=Math.atan2(b[1]-a[1],b[0]-a[0]); }
+    const r0=new Float32Array(N); for(let i=0;i<N;i++) r0[i]=Math.abs(wrapA(ra[(i+6)%N]-ra[(i-6+N)%N]))/(12*S);
+    for(let i=0;i<N;i++){ let m=0; for(let o=-4;o<=4;o++) m+=r0[(i+o+N)%N]; rk[i]=Math.max(m/9, 0.8*r0[i]); } }   // racing-line curvature: averaged over ~30 m, but quick direction changes still count
   // AI speed profile: corner limit from turn rate, then braking zones
   const vt=new Float32Array(N);
-  for(let i=0;i<N;i++){ let km=0; for(let o=-5;o<=5;o++) km=Math.max(km,k[(i+o+N)%N]); const R=1/Math.max(km,1e-5); let v=VMAX; while(v>60 && v/omegaAt(v) > R*0.8) v-=5; vt[i]=v; }
-  for(let pass=0;pass<3;pass++) for(let i=N-1;i>=0;i--) vt[i]=Math.min(vt[i], Math.sqrt(vt[(i+1)%N]**2 + 2*AI_BRAKE*S));
+  for(let i=0;i<N;i++){ let km=0; for(let o=-2;o<=2;o++) km=Math.max(km,rk[(i+o+N)%N]); vt[i]=Math.min(VMAX, cornerSpeed(1/Math.max(km,1e-6), MU_LAT*0.95)); }
+  for(let pass=0;pass<3;pass++) for(let i=N-1;i>=0;i--){ const v1=vt[(i+1)%N]; vt[i]=Math.min(vt[i], Math.sqrt(v1*v1 + 2*0.9*brakeDecel(v1,MU_BRK)*S)); }
+  // clearance: distance to the nearest other part of the circuit, so barriers never cross another section
+  const clear=new Float32Array(N).fill(1e9), cell=200, grid=new Map(), key=(x,y)=>(Math.floor(x/cell))+","+(Math.floor(y/cell));
+  for(let i=0;i<N;i++){ const kk=key(pts[i][0],pts[i][1]); if(!grid.has(kk)) grid.set(kk,[]); grid.get(kk).push(i); }
+  for(let i=0;i<N;i++){ const cx=Math.floor(pts[i][0]/cell), cy=Math.floor(pts[i][1]/cell);
+    for(let a=-2;a<=2;a++) for(let b=-2;b<=2;b++){ const l=grid.get((cx+a)+","+(cy+b)); if(!l) continue;
+      for(const j of l){ const gap=Math.min(Math.abs(i-j),N-Math.abs(i-j)); if(gap<70) continue; const d=Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1]); if(d<clear[i]) clear[i]=d; } } }
   // which side is outside at the start line
   const inside=(x,y)=>{ let c=false; for(let i=0,j=N-1;i<N;j=i++){ const xi=pts[i][0],yi=pts[i][1],xj=pts[j][0],yj=pts[j][1];
       if(((yi>y)!==(yj>y)) && (x < (xj-xi)*(y-yi)/(yj-yi)+xi)) c=!c; } return c; };
   const outSign = inside(pts[0][0]+nx[0]*100, pts[0][1]+ny[0]*100) ? -1 : 1;
-  const pitIn=N-PIT_BEFORE, M=PIT_BEFORE+PIT_AFTER+1, pit=[];
+  // pit lane sized to this circuit's pit straight
+  let sb=0; while(sb<N/2 && Math.abs(wrapA(ang[N-1-sb]-ang[0]))<0.21) sb++; let sf=0; while(sf<N/2 && Math.abs(wrapA(ang[sf]-ang[0]))<0.21) sf++;
+  const pb=clamp(Math.round(sb*0.85),100,200), pa=clamp(Math.round(sf*0.45),30,60), pr=Math.min(28,Math.round(pb*0.16));
+  const boxC=Math.round(pb*0.55), boxA=boxC-9, boxB=boxC+9;
+  const pitIn=N-pb, M=pb+pa+1, pit=[];
   for(let j=0;j<M;j++){ const mi=(pitIn+j)%N;
-    const r=smooth(Math.min(j/PIT_RAMP,1))*smooth(Math.min((M-1-j)/PIT_RAMP,1));
+    const r=smooth(Math.min(j/pr,1))*smooth(Math.min((M-1-j)/pr,1));
     const off=outSign*PIT_OFF*r; pit.push([pts[mi][0]+nx[mi]*off, pts[mi][1]+ny[mi]*off]); }
-  return {name:def.name, pts, N, ang, nx, ny, k, vt, pit, pitIn, outSign, len:N*S};
+  let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9; for(const q of pts){ bx0=Math.min(bx0,q[0]); by0=Math.min(by0,q[1]); bx1=Math.max(bx1,q[0]); by1=Math.max(by1,q[1]); }
+  return {pitBefore:pb, pitAfter:pa, pitRamp:pr, boxA, boxB, boxC, name:def.name, country:def.country, km:def.km, pts, N, ang, nx, ny, k, rl, rk, vt, clear, pit, pitIn, outSign, len:N*S, bbox:[bx0,by0,bx1,by1]};
 }
 const TRACKS = TRACK_DEFS.map(buildTrack);
 
-function gridSlot(g){ const d=30+g*36, lat=(g%2===0?-13:13), idx=(T.N-Math.round(d/S))%T.N;
+function gridSlot(g){ const d=30+g*42, lat=(g%2===0?-13:13), idx=(T.N-Math.round(d/S))%T.N;
   return {x:T.pts[idx][0]+T.nx[idx]*lat, y:T.pts[idx][1]+T.ny[idx]*lat, h:T.ang[idx], idx}; }
 
 // ---------- 3D scene ----------
@@ -414,24 +463,24 @@ function buildScene(){
   const pn=polyNormals(T.pit), pit=T.pit, PL=pit.length;
   ribbon(pit,pn.nx,pn.ny,0,PL-1,-PHW,PHW,0.25,asphaltMat,false,70);
   ribbon(pit,pn.nx,pn.ny,0,PL-1,-PHW-1.4,-PHW,0.32,white,false); ribbon(pit,pn.nx,pn.ny,0,PL-1,PHW,PHW+1.4,0.32,white,false);
-  const box=ribbon(pit,pn.nx,pn.ny,BOX_A,BOX_B,-PHW+1,PHW-1,0.36,new THREE.MeshBasicMaterial({color:0xffc629,transparent:true,opacity:.45}),false);
+  const box=ribbon(pit,pn.nx,pn.ny,T.boxA,T.boxB,-PHW+1,PHW-1,0.36,new THREE.MeshBasicMaterial({color:0xffc629,transparent:true,opacity:.45}),false);
   // pit wall between track and pit lane, garages behind the pit lane, grandstands across the straight
   const os=T.outSign, wallOff=os*(HW+(PIT_OFF-PHW-HW)/2), wallM=lam(0xd9dde0), garageM=lam(0x5b636b), roofM=lam(0x2c3237);
-  for(let j=PIT_RAMP+6;j<PL-PIT_RAMP-6;j+=4){ const mi=(T.pitIn+j)%N, p=P[mi]; boxAt(S*4.2,4,1.6,wallM,p[0]+T.nx[mi]*wallOff,2,p[1]+T.ny[mi]*wallOff,-T.ang[mi]); }
+  for(let j=T.pitRamp+6;j<PL-T.pitRamp-6;j+=4){ const mi=(T.pitIn+j)%N, p=P[mi]; boxAt(S*4.2,4,1.6,wallM,p[0]+T.nx[mi]*wallOff,2,p[1]+T.ny[mi]*wallOff,-T.ang[mi]); }
   let ti=0;
-  for(let j=PIT_RAMP+4;j<PL-PIT_RAMP-4;j+=6){ const mi=(T.pitIn+j)%N, p=P[mi], off=os*(PIT_OFF+PHW+16);
+  for(let j=T.pitRamp+4;j<PL-T.pitRamp-4;j+=6){ const mi=(T.pitIn+j)%N, p=P[mi], off=os*(PIT_OFF+PHW+16);
     const x=p[0]+T.nx[mi]*off, z=p[1]+T.ny[mi]*off;
     boxAt(S*5.8,18,26,garageM,x,9,z,-T.ang[mi]);
     boxAt(S*5.8,2,30,roofM,x,19,z,-T.ang[mi]);
     const door=boxAt(S*4.6,11,1,lam(new THREE.Color(TEAMS[ti%TEAMS.length].color).getHex()),p[0]+T.nx[mi]*(off-os*13.2),6,p[1]+T.ny[mi]*(off-os*13.2),-T.ang[mi]); ti++; }
   const standM=new THREE.MeshLambertMaterial({map:crowdTex}), standBase=lam(0x8d969e);
-  for(let k=-PIT_BEFORE;k<=PIT_AFTER+10;k+=22){ const mi=(k+N)%N, p=P[mi];
+  for(let k=-T.pitBefore;k<=T.pitAfter+10;k+=22){ const mi=(k+N)%N, p=P[mi];
     for(let tier=0;tier<4;tier++){ const off=-os*(HW+58+tier*10); boxAt(S*20,6+tier*6,10,tier===3?standBase:standM,p[0]+T.nx[mi]*off,(6+tier*6)/2,p[1]+T.ny[mi]*off,-T.ang[mi]); }
     const off=-os*(HW+66); boxAt(S*20,2,48,roofM,p[0]+T.nx[mi]*off,36,p[1]+T.ny[mi]*off,-T.ang[mi]); }
   // start line, grid boxes, gantry with five lights
   const sl=new THREE.Mesh(new THREE.PlaneGeometry(10,2*HW), new THREE.MeshLambertMaterial({map:chequerTex}));
   chequerTex.repeat.set(1,8); sl.rotation.x=-Math.PI/2; sl.rotation.z=-T.ang[0]; sl.position.set(P[0][0],0.38,P[0][1]); trackGroup.add(sl);
-  for(let g=0;g<12;g++){ const s=gridSlot(g); const m=new THREE.Mesh(new THREE.PlaneGeometry(2,20),white); m.rotation.x=-Math.PI/2; m.rotation.z=-s.h;
+  for(let g=0;g<22;g++){ const s=gridSlot(g); const m=new THREE.Mesh(new THREE.PlaneGeometry(2,20),white); m.rotation.x=-Math.PI/2; m.rotation.z=-s.h;
     m.position.set(s.x+Math.cos(s.h)*20,0.36,s.y+Math.sin(s.h)*20); trackGroup.add(m); }
   const gi=6, gp=P[gi], ga=T.ang[gi]; const postM=lam(0x30363b);
   for(const sgn of [-1,1]){ const off=sgn*(HW+8); boxAt(3,40,3,postM,gp[0]+T.nx[gi]*off,20,gp[1]+T.ny[gi]*off,-ga); }
@@ -454,7 +503,7 @@ function buildScene(){
     if(mv>VMAX*0.72) continue; skipTo=i+200;
     const ks=wrapA(T.ang[(a+4)%N]-T.ang[(a-4+N)%N]), outside=-(Math.sign(ks)||1);
     [[150,3],[100,2],[50,1]].forEach(([m,k])=>{ const j=(i-6+N-(k-1)*33)%N, o=outside*(HW+22);
-      if(j>=T.pitIn-20||j<=PIT_AFTER+20) return;
+      if(j>=T.pitIn-20||j<=T.pitAfter+20) return;
       const x=P[j][0]+T.nx[j]*o, z=P[j][1]+T.ny[j]*o;
       const b=new THREE.Mesh(boardG,boardMat(m)); b.position.set(x,8,z); b.rotation.y=-T.ang[j]; trackGroup.add(b);
       const pst=new THREE.Mesh(postG,postM); pst.position.set(x,2,z); trackGroup.add(pst); }); }
@@ -466,7 +515,7 @@ function buildScene(){
       for(let k=0;k<=N;k++){ const i=k%N, o=wallAt(i,side)+2.2, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side; pos.push(x,4.5,z, x,13,z); uv.push(d/6,0, d/6,1.4); d+=S; if(k<N){ const v=k*2; idx.push(v,v+2,v+1, v+1,v+2,v+3); } }
       const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); trackGroup.add(new THREE.Mesh(g,fenceM)); }
     // tyre walls on the outside of corners
-    const spotsT=[]; for(let i=0;i<N;i+=2){ const ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S); if(Math.abs(ks)<0.0018||i>=T.pitIn-20||i<=PIT_AFTER+20) continue;
+    const spotsT=[]; for(let i=0;i<N;i+=2){ const ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S); if(Math.abs(ks)<0.0018||i>=T.pitIn-20||i<=T.pitAfter+20) continue;
       const side=-(Math.sign(ks)), o=wallAt(i,side)-2.6; spotsT.push([P[i][0]+T.nx[i]*o*side, P[i][1]+T.ny[i]*o*side]); }
     const tyreM=new THREE.InstancedMesh(new THREE.CylinderGeometry(2.3,2.3,4.4,10),lam(0x18191b),spotsT.length*2), tm=new THREE.Matrix4();
     spotsT.forEach(([x,z],k)=>{ tm.makeTranslation(x,2.2,z); tyreM.setMatrixAt(k*2,tm); tm.makeTranslation(x,5,z); tyreM.setMatrixAt(k*2+1,tm); }); trackGroup.add(tyreM);
@@ -474,11 +523,11 @@ function buildScene(){
     const brands=[["TURBO TEA","#ff7a2f","#111"],["NOODLE FUEL","#f72585","#fff"],["GRANDMA'S GRIP","#8ac926","#111"],["TOFU TELECOM","#efe7d2","#2a9d8f"],["WOBBLY WATCHES","#3a86ff","#fff"],["BANANA BANK","#ffd60a","#111"],["CHAOS COLA","#9b5de5","#fff"],["RUSTY SPANNER TOOLS","#b9c4cc","#c1272d"]];
     const brandMats=brands.map(([t,bg,fg])=>new THREE.MeshBasicMaterial({map:canvasTex(512,52,(g,w,h)=>{ g.fillStyle=bg; g.fillRect(0,0,w,h); g.fillStyle=fg; g.font="bold 34px sans-serif"; g.textAlign="center"; g.textBaseline="middle"; g.fillText(t,w/2,h/2+1); })}));
     const boardGeo=new THREE.PlaneGeometry(72,7.2); let bi=0;
-    for(let i=10;i<N;i+=46){ if(i>=T.pitIn-14||i<=PIT_AFTER+14) continue; const ks=Math.abs(wrapA(T.ang[(i+6)%N]-T.ang[(i-6+N)%N]))/(12*S); if(ks>0.0009) continue;
+    for(let i=10;i<N;i+=46){ if(i>=T.pitIn-14||i<=T.pitAfter+14) continue; const ks=Math.abs(wrapA(T.ang[(i+6)%N]-T.ang[(i-6+N)%N]))/(12*S); if(ks>0.0009) continue;
       for(const side of [-1,1]){ if((i/46+side)&1) continue; const o=wallAt(i,side)+1, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side;
         const b=new THREE.Mesh(boardGeo,brandMats[bi++%brandMats.length]); b.position.set(x,3.9,z); b.rotation.y=Math.atan2(-side*T.nx[i],-side*T.ny[i]); trackGroup.add(b); } }
     // marshal posts behind the barrier
-    const postMat=lam(0xff8a1f); for(let i=150;i<N;i+=420){ if(i>=T.pitIn-30||i<=PIT_AFTER+30) continue; const side=(i/420|0)%2?1:-1, o=wallAt(i,side)+12;
+    const postMat=lam(0xff8a1f); for(let i=150;i<N;i+=420){ if(i>=T.pitIn-30||i<=T.pitAfter+30) continue; const side=(i/420|0)%2?1:-1, o=wallAt(i,side)+12;
       boxAt(7,7,7,postMat,P[i][0]+T.nx[i]*o*side,3.5,P[i][1]+T.ny[i]*o*side,-T.ang[i]); }
   }
   // trees, kept well away from the track
@@ -515,7 +564,7 @@ const G={ chassis:new THREE.BoxGeometry(24,3.2,6), nose:new THREE.BoxGeometry(13
   shadow:new THREE.PlaneGeometry(36,20).rotateX(-Math.PI/2), marker:new THREE.ConeGeometry(2,4,10).rotateX(Math.PI) };
 const M={ dark:std(0x17191c,0.6,0.2), rubber:lam(0x101010), rim:std(0x2b2f33,0.3,0.7), shadow:new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.32,depthWrite:false}),
   cmp:{S:new THREE.MeshBasicMaterial({color:0xe5402f}), M:new THREE.MeshBasicMaterial({color:0xffd60a}), H:new THREE.MeshBasicMaterial({color:0xeef2f4}), I:new THREE.MeshBasicMaterial({color:0x3ddc84}), W:new THREE.MeshBasicMaterial({color:0x3a86ff})} };
-const NUMS=[3,17,5,28,11,22,8,31,14,27,6,19,9,33,2,24]; const numMats={};
+const NUMS=[3,17,5,28,11,22,8,31,14,27,6,19,9,33,2,24,12,41,16,7,20,38]; const numMats={};
 function numMat(n){ if(!numMats[n]) numMats[n]=new THREE.MeshBasicMaterial({transparent:true,alphaTest:0.4,map:canvasTex(96,64,(g,w,h)=>{ g.font="bold 48px sans-serif"; g.textAlign="center"; g.textBaseline="middle"; g.lineWidth=6; g.strokeStyle="#111"; g.strokeText(n,w/2,h/2+2); g.fillStyle="#fff"; g.fillText(n,w/2,h/2+2); })}); return numMats[n]; }
 const teamMats=new Map();
 function tMat(hex){ if(!teamMats.has(hex)) teamMats.set(hex, std(new THREE.Color(hex).getHex(),0.35,0.35)); return teamMats.get(hex); }
@@ -647,7 +696,7 @@ function toggleCam(device,dir=1){ const p=playerFor(device); if(!p) return; p.ca
 const mini=$("mini"), mctx=mini.getContext("2d"); let miniBase=null, miniS=1, miniOx=0, miniOy=0;
 function buildMinimap(){
   const w=200, h=130, d=Math.min(2,window.devicePixelRatio||1); mini.width=w*d; mini.height=h*d;
-  miniS=Math.min((w-16)/W,(h-16)/H); miniOx=(w-W*miniS)/2; miniOy=(h-H*miniS)/2;
+  const bb=T.bbox, bw=bb[2]-bb[0], bh=bb[3]-bb[1]; miniS=Math.min((w-16)/bw,(h-16)/bh); miniOx=(w-bw*miniS)/2-bb[0]*miniS; miniOy=(h-bh*miniS)/2-bb[1]*miniS;
   miniBase=document.createElement("canvas"); miniBase.width=mini.width; miniBase.height=mini.height; const g=miniBase.getContext("2d");
   g.setTransform(d*miniS,0,0,d*miniS,d*miniOx,d*miniOy); g.lineJoin="round";
   g.beginPath(); T.pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1])); g.closePath();
@@ -719,7 +768,7 @@ function rumble(car,strong,weak,ms){ if(!car.player||car.player.pad==null) retur
   const va=gp&&gp.vibrationActuator; if(va&&va.playEffect){ try{ va.playEffect("dual-rumble",{duration:ms,strongMagnitude:strong,weakMagnitude:weak}).catch(()=>{}); }catch(e){} } }
 
 // ---------- rules data ----------
-const QUALI_TIME = 240;
+const QUALI_TIME = 300;
 const POINTS = [25,18,15,12,10,8,6,4,2,1];
 const COMPOUNDS = {
   S:{name:"Soft",   color:"#e5402f", pace:1.05,  wear:1.9},
@@ -732,8 +781,8 @@ const CORDER = ["S","M","H","I","W"];
 const SETTINGS = [
   {key:"mode",  label:"Mode",       hot:"G", vals:["Single race","Championship"]},
   {key:"track", label:"Track",      hot:"T", vals:TRACK_DEFS.map(t=>t.name)},
-  {key:"laps",  label:"Laps",       hot:"L", vals:[3,5,8]},
-  {key:"ai",    label:"AI cars",    hot:"O", vals:[0,3,5,8]},
+  {key:"laps",  label:"Laps",       hot:"L", vals:[3,5,8,12,20]},
+  {key:"ai",    label:"AI cars",    hot:"O", vals:[0,5,11,21]},
   {key:"level", label:"AI level",   hot:"K", vals:["Easy","Normal","Hard"]},
   {key:"rules", label:"Rules",      hot:"R", vals:["Real","Arcade"]},
   {key:"quali", label:"Qualifying", hot:"U", vals:["On","Off"]},
@@ -745,7 +794,7 @@ const LEVELS = [{lo:.78,hi:.85},{lo:.86,hi:.93},{lo:.93,hi:.99}];
 
 // ---------- game state ----------
 let state="lobby";
-const settings={mode:0, track:0, laps:0, ai:3, level:1, rules:0, quali:0, weather:0, incidents:0, graphics:0};
+const settings={mode:0, track:0, laps:0, ai:2, level:1, rules:0, quali:0, weather:0, incidents:0, graphics:0};
 const val=k=>SETTINGS.find(s=>s.key===k).vals[settings[k]];
 const real=()=>settings.rules===0;
 let selSetting=0;
@@ -815,7 +864,7 @@ function makeCar(entry, slot){
   return {entry, entryIdx:entries.indexOf(entry), driver:d, team:TEAMS[d.team], player:entry.player, human:!!entry.player,
     x:s.x, y:s.y, gx:s.x, gy:s.y, h:s.h, vx:0, vy:0, vl:0,
     idx:s.idx, progress:s.idx-T.N, laps:-1, tyre:100, boost:real()?60:35, finished:false, finishTime:null, qDone:false,
-    lapStart:0, lastLap:null, bestLap:null, lapInvalid:false, stops:0, skill:entry.skill, laneBase:(Math.random()*2-1)*10, aiOff:0, lat:0,
+    lapStart:0, lastLap:null, bestLap:null, lapInvalid:false, stops:0, skill:entry.skill, laneBase:(Math.random()*2-1)*2, aiOff:0, lat:0,
     compound, stints:[compound], used:new Set([compound]), nextTyre:weatherTyre()?(compound==="I"?"W":"I"):(compound==="M"?"H":"M"),
     stopLap: L<9999 ? Math.floor(Math.random()*(Math.max(0,L-2)-Math.floor(L*0.3)+1))+Math.floor(L*0.3) : 99,
     pen:0, penLog:[], tl:0, tlOut:false, jump:false, otm:false, blue:false, blueShown:false,
@@ -847,7 +896,7 @@ function setupDemo(){ session="demo"; entries=[]; cars=[]; vsc=false; rainPlan=n
 }
 
 function buildEntries(){
-  const lv=LEVELS[settings.level]; const aiN=Math.min(val("ai"), 12-players.length);
+  const lv=LEVELS[settings.level]; const aiN=Math.min(val("ai"), 22-players.length);
   const taken=new Set(players.map(p=>p.driver)); const pool=DRIVERS.map((_,i)=>i).filter(i=>!taken.has(i)).sort(()=>Math.random()-.5);
   return players.map(p=>({driver:p.driver, player:p, skill:1}))
     .concat(pool.slice(0,aiN).map(d=>({driver:d, player:null, skill:lv.lo+Math.random()*(lv.hi-lv.lo)})));
@@ -868,7 +917,7 @@ function beginWeekend(){
 function startSession(kind, order){
   session=kind;
   const list = order ? order.map(i=>entries[i]) : entries.slice().sort(()=>Math.random()-.5);
-  const wx=val("weather"), dur=(kind==="race"?totalLaps():3)*T.len/300;   // rough session length in seconds
+  const wx=val("weather"), dur=(kind==="race"?totalLaps():3)*T.len/320;   // rough session length in seconds
   vsc=false; incidentAt=null; secBestAll=[null,null,null]; rainPlan=null;
   if(wx==="Wet"){ wet=0.75; rain=1; }
   else if(wx==="Changing" && kind==="race"){ wet=0; rain=0; const st=(0.2+Math.random()*0.3)*dur; rainPlan={start:st, end:st+(0.35+Math.random()*0.35)*dur, told:0}; }
@@ -897,7 +946,7 @@ function changeTyre(device){
 
 // ---------- simulation ----------
 const totalLaps=()=> (session==="race") ? SETTINGS[2].vals[settings.laps] : 9999;
-function inPitRange(i){ return i>=T.pitIn-3 || i<=PIT_AFTER+3; }
+function inPitRange(i){ return i>=T.pitIn-3 || i<=T.pitAfter+3; }
 function trackLimits(c){
   c.tl++; c.lapInvalid=true;
   if(session==="quali"){ if(c.human) toast(c.driver.name+": lap time deleted – track limits"); return; }
@@ -975,39 +1024,46 @@ function aiInput(c,dt){
     const pit=T.pit; let j=c.pitJ>=0?c.pitJ:0;
     const before=(T.pitIn-c.idx+T.N)%T.N;
     // missed the pit entry (pushed wide, blocked, already past it): give up instead of turning back
-    if((c.pitJ<0 && before>60) || (c.pitJ>PIT_RAMP && c.dPit>90)) c.pitMode=false;
-    if(c.pitJ<0){ // approaching: hug the pit-lane side of the track, don't cut across the grass
-      const ti=(c.idx+Math.round((34+sp*0.3)/S))%T.N; const off=T.outSign*(HW-12);
+    if((c.pitJ<0 && before>60) || (c.pitJ>T.pitRamp && c.dPit>90)) c.pitMode=false;
+    if(c.pitJ<0){ // approaching: racing line until the pit straight, then the pit-lane side of the track
+      const ti=(c.idx+Math.round((34+sp*0.3)/S))%T.N; const off=before<18 ? T.outSign*(HW-12) : clamp(T.rl[ti],-(HW-9),HW-9);
       tx=T.pts[ti][0]+T.nx[ti]*off; ty=T.pts[ti][1]+T.ny[ti]*off;
-    } else { const la=j<PIT_RAMP+4?4:Math.round((26+sp*0.25)/S), tj=Math.min(pit.length-1,j+la); tx=pit[tj][0]; ty=pit[tj][1]; }
+    } else { const la=j<T.pitRamp+4?4:Math.round((26+sp*0.25)/S), tj=Math.min(pit.length-1,j+la); tx=pit[tj][0]; ty=pit[tj][1]; }
     vT=PIT_LIMIT-12;
-    if(j<PIT_RAMP){ vT=Math.min(VMAX, Math.sqrt((PIT_LIMIT-12)**2+2*AI_BRAKE*Math.max(0,(PIT_RAMP-2-j)*S))); }
+    if(j<T.pitRamp){ vT=Math.min(VMAX, Math.sqrt((PIT_LIMIT-12)**2+2*AI_BRAKE*Math.max(0,(T.pitRamp-2-j)*S))); }
     if(c.pitJ<0 && before<40) vT=Math.min(vT, Math.sqrt((PIT_LIMIT)**2+2*AI_BRAKE*carPace(c)*before*S));   // brake earlier for the pit entry, more so in the wet
     vT*=Math.min(1,carPace(c)*1.05);
     // stop in the box; if it rolled past the box, carry on rather than waiting forever
-    if(!c.serviced && j<=BOX_B){ const dBox=(BOX_C-j)*S; vT=Math.min(vT, dBox>2?Math.sqrt(2*380*dBox):0); if(c.dPit>PHW) vT=Math.max(vT,40); }
+    if(!c.serviced && j<=T.boxB){ const dBox=(T.boxC-j)*S; vT=Math.min(vT, dBox>2?Math.sqrt(2*380*dBox):0); if(c.dPit>PHW) vT=Math.max(vT,40); }
     if(j>=pit.length-3){ c.pitMode=false; }
   }
   if(!c.pitMode){
+    // c.aiOff is how far this car sits off the racing line: 0 normally, to one side to overtake or let a leader by
+    const rlHere=T.rl[c.idx];
     let desired=c.laneBase;
-    if(c.blue){ desired=(c.blueFrom>c.lat?-1:1)*(HW-11); }
-    else for(const o of cars){ if(o===c) continue; const dp=(o.progress-c.progress)*S;
-      if(dp>0 && dp<75 && Math.abs(o.lat-c.aiOff)<24){ desired=o.lat>0?o.lat-27:o.lat+27; break; } }
-    desired=clamp(desired,-(HW-11),HW-11); c.aiOff+=(desired-c.aiOff)*Math.min(1,dt*3);
-    const la=Math.round((34+sp*0.3)/S), ti=(c.idx+la)%T.N;
-    tx=T.pts[ti][0]+T.nx[ti]*c.aiOff; ty=T.pts[ti][1]+T.ny[ti]*c.aiOff;
-    vT=T.vt[(c.idx+3)%T.N]*c.skill*(0.9+0.1*c.tyre/100)*Math.min(1,carPace(c)*1.02)*(1-0.08*wet);
+    if(c.blue){ desired=(c.blueFrom>c.lat?-1:1)*(HW-10)-rlHere; }
+    else for(const o of cars){ if(o===c||o.hidden) continue; const dp=(o.progress-c.progress)*S;
+      if(dp>0 && dp<75 && Math.abs(o.lat-(rlHere+c.aiOff))<22){ desired=(o.lat>rlHere?-1:1)*24; break; } }
+    c.aiOff+=(desired-c.aiOff)*Math.min(1,dt*2.5);
+    const la=Math.round(Math.max(35,20+sp*0.3)/S), ti=(c.idx+la)%T.N, lt=clamp(T.rl[ti]+c.aiOff,-(HW-9),HW-9);
+    tx=T.pts[ti][0]+T.nx[ti]*lt; ty=T.pts[ti][1]+T.ny[ti]*lt;
+    c.lineErr=c.lat-clamp(T.rl[c.idx]+c.aiOff,-(HW-9),HW-9);
+    vT=(()=>{ let m=1e9; for(let o=0;o<=12;o+=2) m=Math.min(m,T.vt[(c.idx+o)%T.N]); return m; })()*c.skill*Math.sqrt((0.8+0.2*c.tyre/100)*Math.min(1,carPace(c)*1.02))*(1-0.05*wet);
     if(c.yellow) vT*=0.9;
     if(c.blue) vT*=0.85;
-    if(Math.abs(c.lat)>HW-6) vT*=0.9;   // near the white line: ease off so the AI keeps it on track
-    if(!c.onTrack) vT=Math.min(vT,200);
+    if(Math.abs(c.lat)>HW-3) vT*=0.92;   // over the white line: ease off so the AI keeps it on track
+    if(Math.abs(c.aiOff)>8) vT*=0.96;     // off the racing line (overtaking): a little less grip
+    if(!c.onTrack) vT=Math.min(vT, Math.abs(c.lat)>HW+25 ? 70/3.6*U : 140/3.6*U);   // off the road: slow down and rejoin
   }
   if(done(c)) vT*=0.55;
-  const d=wrapA(Math.atan2(ty-c.y,tx-c.x)-c.h);
+  // pure pursuit: steer for the arc that reaches the target point, as a share of the yaw rate the tyres allow
+  const d=wrapA(Math.atan2(ty-c.y,tx-c.x)-c.h), Ld=Math.max(20,Math.hypot(tx-c.x,ty-c.y));
+  const wNeed=sp*2*Math.sin(d)/Ld, wMax=omegaMax(sp, MU_LAT*carPace(c)*(0.8+0.2*c.tyre/100));
   const straight=T.vt[(c.idx+20)%T.N]>=VMAX*0.98 && T.vt[(c.idx+8)%T.N]>=VMAX*0.98;
   if(c.aiBoosting){ if(c.boost<8||!straight) c.aiBoosting=false; }
   else if(straight && c.boost>(real()?40:55) && !done(c) && !c.pitMode && state==="race" && session!=="demo") c.aiBoosting=true;
-  return {steer:clamp(d*3.2,-1,1), throttle:sp<vT?1:0, brake:sp>vT+12?clamp((sp-vT)/50,0,1):0, boost:c.aiBoosting};
+  const runningWide=!c.pitMode && Math.abs(c.lineErr||0)>12 && Math.sign(c.lineErr)===Math.sign(c.lat);   // drifting towards the outside: lift
+  return {steer:clamp(wNeed/wMax*1.05,-1,1), throttle:sp<vT-2?(runningWide?0.25:1):0, brake:sp>vT+4?clamp((sp-vT)/10,0,1):0, boost:c.aiBoosting};
 }
 function physics(c,inp,dt){
   if(c.servicing>0){ c.vx=c.vy=0; c.servicing+=dt;
@@ -1020,25 +1076,29 @@ function physics(c,inp,dt){
   const tf=c.tyre/100, grass=!c.onTrack && !c.inPitLane;
   if(c.stopped){ c.vx=c.vy=0; return; }
   const pace=carPace(c);
-  let vmax=VMAX*(0.93+0.07*tf)*(1+(pace-1)*0.6)*(c.human?1:(0.94+0.06*c.skill)); vmax*=1-0.13*wet; if(grass) vmax*=0.42; if(c.tow) vmax*=1.05;
-  let acc=ACC; const deploy=inp.boost && c.boost>1 && vf>50 && !grass;
+  // grip: tyre compound/weather/damage (pace), tyre wear, surface
+  const mu=MU_LAT*pace*(0.8+0.2*tf)*(grass?0.45:1), muB=MU_BRK*pace*(0.85+0.15*tf)*(grass?0.45:1);
+  let P=P_BASE*(c.human?1:(0.955+0.045*c.skill)); const deploy=inp.boost && c.boost>1 && vf>50 && !grass;
   if(real()){
     // battery: harvest under braking and lifting, deploy for extra power; Overtake Mode adds a little more
-    if(deploy){ vmax*=1.07*(c.otm?1.03:1); acc*=1.3; c.boost=Math.max(0,c.boost-28*dt); }
+    if(deploy){ P+=P_BOOST+(c.otm?P_OTM:0); c.boost=Math.max(0,c.boost-28*dt); }
     else c.boost=Math.min(100, c.boost + (inp.brake>0 ? inp.brake*Math.min(1,Math.abs(vf)/200)*45 : (inp.throttle<0.1&&vf>60 ? 10 : 1.5))*dt);
   } else {
-    if(deploy){ vmax*=1.12; acc*=1.35; c.boost=Math.max(0,c.boost-34*dt); } else c.boost=Math.min(100,c.boost+(5+(c.tow?16:0))*dt);
+    if(deploy){ P+=P_BOOST*1.5; c.boost=Math.max(0,c.boost-34*dt); } else c.boost=Math.min(100,c.boost+(5+(c.tow?16:0))*dt);
   }
-  if(vsc && !c.human && !c.inPitLane) vmax=Math.min(vmax,VSC_SPEED);
-  if(c.inPitLane && !c.onTrack) vmax=Math.min(vmax,PIT_LIMIT);
-  if(c.dPit<=PHW+12 && c.pitJ>=BOX_A && c.pitJ<=BOX_B && !c.serviced && Math.abs(vf)<22 && session!=="demo"){ c.servicing=dt; c.vx=c.vy=0; return; }
-  if(inp.throttle>0){ if(vf>=-5) vf+=inp.throttle*acc*Math.max(0,1-(vf/vmax)**2)*dt; else vf+=inp.throttle*BRK*dt; }
-  if(vf>vmax) vf-=(vf-vmax)*2.5*dt;
-  if(inp.brake>0){ if(vf>5) vf-=inp.brake*BRK*dt; else vf=Math.max(-90, vf-inp.brake*220*dt); }
-  if(!(inp.throttle>0)&&!(inp.brake>0)) vf-=Math.sign(vf)*Math.min(Math.abs(vf),70*dt);
-  if(grass) vf-=vf*0.7*dt;
+  let cap=1e9; if(vsc && !c.human && !c.inPitLane) cap=VSC_SPEED; if(c.inPitLane && !c.onTrack) cap=Math.min(cap,PIT_LIMIT);
+  if(c.dPit<=PHW+12 && c.pitJ>=T.boxA && c.pitJ<=T.boxB && !c.serviced && Math.abs(vf)<22 && session!=="demo"){ c.servicing=dt; c.vx=c.vy=0; return; }
+  const v=Math.max(Math.abs(vf),1), kd=KDR*(c.tow?0.78:1)*(1+0.12*wet);
+  let a=0;
+  if(inp.throttle>0){ if(vf>=-5) a+=inp.throttle*Math.min(MU_TRAC*pace*(GU+0.6*KDF*v*v)*(grass?0.5:1), U*U*P/(MASS*v)); else a+=inp.throttle*muB*GU; }
+  if(inp.brake>0){ if(vf>5) a-=inp.brake*muB*(GU+KDF*v*v); else a-=inp.brake*0.6*GU; }
+  a-=Math.sign(vf)*kd*vf*vf;                                         // drag
+  if(!(inp.throttle>0)) a-=Math.sign(vf)*Math.min(Math.abs(vf)/dt, 0.22*GU);   // engine braking and rolling resistance
+  if(grass) a-=vf*0.7;
+  vf+=a*dt; if(vf<-90) vf=-90;
+  if(vf>cap) vf-=(vf-cap)*2.5*dt;
   const sp=Math.abs(vf);
-  const om=omegaAt(sp)*(0.85+0.15*tf)*(grass?0.8:1)*pace;
+  const om=omegaMax(sp,mu);
   c.h+=inp.steer*om*Math.sign(vf||1)*dt;
   const vx=fx*vf-fy*vl, vy=fy*vf+fx*vl, nfx=Math.cos(c.h), nfy=Math.sin(c.h);
   let vf2=vx*nfx+vy*nfy, vl2=-vx*nfy+vy*nfx;
@@ -1048,7 +1108,7 @@ function physics(c,inp,dt){
   c.x+=c.vx*dt; c.y+=c.vy*dt;
   if(c.x<10){c.x=10;c.vx=Math.abs(c.vx)*0.3;} if(c.x>W-10){c.x=W-10;c.vx=-Math.abs(c.vx)*0.3;}
   if(c.y<10){c.y=10;c.vy=Math.abs(c.vy)*0.3;} if(c.y>H-10){c.y=H-10;c.vy=-Math.abs(c.vy)*0.3;}
-  if(session!=="demo"){ let w=sp*dt*(18/T.len)+Math.abs(vl2)*dt*0.004; if(deploy) w*=1.4; if(grass) w*=1.5;
+  if(session!=="demo"){ let w=sp*dt*(session==="race"?70/(totalLaps()*T.len):4/T.len)+Math.abs(vl2)*dt*0.002;   // a Medium loses about 70% over a full race if(deploy) w*=1.4; if(grass) w*=1.5;
     if(real()) w*=tyreWear(c.compound); if(session==="quali") w*=0.4; c.tyre=Math.max(0,c.tyre-w); }
   if(c.human && grass && sp>60){ c.rumbleT-=dt; if(c.rumbleT<=0){ rumble(c,0.15,0.35,120); c.rumbleT=0.15; } }
 }
@@ -1081,9 +1141,10 @@ function computeFlags(){
 }
 // distance from the centre line to the barrier on one side (side = +1 right, -1 left)
 function wallAt(i,side){
-  const N=T.N; if(i>=T.pitIn-14 || i<=PIT_AFTER+14) return side===T.outSign ? PIT_OFF+PHW+4 : HW+50;
+  const N=T.N; if(i>=T.pitIn-14 || i<=T.pitAfter+14) return side===T.outSign ? PIT_OFF+PHW+4 : HW+50;
   const ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S);           // signed curvature
   let off=HW+88; if(side*ks>0) off=Math.min(off, Math.max(HW+24, 0.8/Math.abs(ks)));   // inside of a corner
+  off=Math.min(off, Math.max(HW+10, T.clear[i]/2-6));   // never into a neighbouring section
   return off;
 }
 function addDamage(c,d){ if(!real()||done(c)) return; const before=c.damage; c.damage=Math.min(1,c.damage+d);
@@ -1207,7 +1268,7 @@ function toast(msg,cls){ const t=document.createElement("div"); t.className="toa
 function renderLobby(){
   const box=$("settings"); box.innerHTML="";
   SETTINGS.forEach((s,i)=>{ const b=document.createElement("button"); b.type="button"; b.className="chip"+(i===selSetting?" sel":""); b.id="set-"+s.key;
-    const v=(s.key==="track"&&settings.mode===1)?"All 3 (rounds)":s.vals[settings[s.key]];
+    const v=(s.key==="track"&&settings.mode===1)?"All "+TRACKS.length+" (rounds)":s.vals[settings[s.key]];
     b.innerHTML='<span>'+s.label+'</span><b>'+v+'</b><kbd>'+s.hot+'</kbd>'; b.onclick=()=>{ selSetting=i; cycle(s.key); }; box.appendChild(b); });
   $("rulesBox").hidden=!real();
   const slots=$("slots"); slots.innerHTML="";
@@ -1385,7 +1446,7 @@ function checkEnd(){
     return;
   }
   const humans=cars.filter(c=>c.human);
-  if(endAt==null && firstFinish!=null && (cars.every(c=>c.finished||c.dnf) || raceTime-firstFinish>120)) endAt=raceTime+1.5;
+  if(endAt==null && firstFinish!=null && (cars.every(c=>c.finished||c.dnf) || raceTime-firstFinish>150)) endAt=raceTime+1.5;
   if(endAt!=null && raceTime>=endAt) showResults();
 }
 

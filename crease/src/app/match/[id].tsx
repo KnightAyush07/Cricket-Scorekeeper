@@ -44,6 +44,7 @@ export default function MatchScreen() {
   }
 
   const S = replay(m), cf = m.config;
+  const logos: [string | null, string | null] = [store.logo(m.logos?.[0]), store.logo(m.logos?.[1])];
   const I: Innings | undefined = S.inns[S.cur];
   // After a wicket or at the end of an over the engine needs a name before anything else,
   // so those sheets open by themselves (same as the prototype).
@@ -186,7 +187,7 @@ export default function MatchScreen() {
         <Txt variant="mute" numberOfLines={1} style={{ flexShrink: 1 }}>{cf.teams[0]} v {cf.teams[1]}</Txt>
       </View>
 
-      <Board S={S} config={cf} />
+      <Board S={S} config={cf} logos={logos} />
 
       <View style={[s.tabs, { borderBottomColor: c.line }]} accessibilityRole="tablist">
         {(['score', 'card'] as const).map(t => (
@@ -199,7 +200,7 @@ export default function MatchScreen() {
         ))}
       </View>
 
-      {tab === 'card' ? <Scorecard S={S} config={cf} onShare={share} /> : (
+      {tab === 'card' ? <Scorecard S={S} config={cf} logos={logos} onShare={share} /> : (
         scorePane()
       )}
     </Page>

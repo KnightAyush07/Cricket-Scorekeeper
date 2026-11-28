@@ -4,13 +4,15 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { oversText, rate } from '@/engine/engine';
 import type { Innings, MatchConfig, MatchState } from '@/engine/types';
+import { TeamLogo } from '@/components/TeamLogo';
 import { fonts, useColors } from '@/theme';
 
-export function Board({ S, config }: { S: MatchState; config: MatchConfig }) {
+export function Board({ S, config, logos }: { S: MatchState; config: MatchConfig; logos: [string | null, string | null] }) {
   const c = useColors();
   const I: Innings | undefined = S.inns[S.cur];
   const chalk = { color: c.chalk }, chalk2 = { color: c.chalk2 };
 
+  const batIdx = I ? I.bat : config.batFirst;
   let team = `${config.teams[config.batFirst]} to bat`, total = '0/0', overs = '0.0', need: ReactNode = null;
   if (I) {
     team = config.teams[I.bat] + (S.cur ? ' · 2nd innings' : '');
@@ -33,6 +35,7 @@ export function Board({ S, config }: { S: MatchState; config: MatchConfig }) {
   return (
     <View style={[s.board, { backgroundColor: c.board, borderBottomColor: c.red }]}>
       <View style={s.teamRow}>
+        <TeamLogo name={config.teams[batIdx]} uri={logos[batIdx]} size={24} ring={c.chalk2} />
         <Text style={[s.team, chalk2, { flex: 1 }]} numberOfLines={1}>{team}</Text>
         <Text style={[s.team, chalk2]}>{config.overs} overs</Text>
       </View>
@@ -99,7 +102,7 @@ export function OverChips({ balls }: { balls: string[] }) {
 
 const s = StyleSheet.create({
   board: { marginHorizontal: -16, paddingTop: 18, paddingBottom: 16, paddingHorizontal: 20, borderBottomWidth: 4 },
-  teamRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  teamRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   team: { fontSize: 15, fontFamily: fonts.text },
   totalRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' },
   total: { fontFamily: fonts.numBold, fontSize: 76, lineHeight: 80 },

@@ -1,6 +1,7 @@
 // Scorecard tab: batting and bowling tables for each innings.
 import { StyleSheet, Text, View } from 'react-native';
 
+import { TeamLogo } from '@/components/TeamLogo';
 import { Button, Txt } from '@/components/ui';
 import { oversText, rate, sr } from '@/engine/engine';
 import type { MatchConfig, MatchState } from '@/engine/types';
@@ -9,7 +10,9 @@ import { fonts, useColors } from '@/theme';
 // Column widths for the numbers; the name column takes the rest.
 const W = { n: 34, sr: 52 };
 
-export function Scorecard({ S, config, onShare }: { S: MatchState; config: MatchConfig; onShare: () => void }) {
+export function Scorecard({ S, config, logos, onShare }: {
+  S: MatchState; config: MatchConfig; logos: [string | null, string | null]; onShare: () => void;
+}) {
   const c = useColors();
   if (!S.inns.length) {
     return <Txt variant="mute" style={{ marginTop: 16 }}>The scorecard appears once the first innings starts.</Txt>;
@@ -26,7 +29,10 @@ export function Scorecard({ S, config, onShare }: { S: MatchState; config: Match
         const x = I.extras, xt = x.wd + x.nb + x.b + x.lb;
         return (
           <View key={i}>
-            <Txt variant="h2">{config.teams[I.bat]} · {i ? '2nd' : '1st'} innings</Txt>
+            <View style={s.head}>
+              <TeamLogo name={config.teams[I.bat]} uri={logos[I.bat]} size={30} />
+              <Txt variant="h2" style={{ marginTop: 0, marginBottom: 0, flex: 1 }}>{config.teams[I.bat]} · {i ? '2nd' : '1st'} innings</Txt>
+            </View>
             <View style={[s.tr, line]}>
               <Text style={[s.name, s.th, { color: c.mute }]}>Batter</Text>
               {head('R', W.n)}{head('B', W.n)}{head('4s', W.n)}{head('6s', W.n)}{head('SR', W.sr)}
@@ -79,6 +85,7 @@ export function Scorecard({ S, config, onShare }: { S: MatchState; config: Match
 }
 
 const s = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 24, marginBottom: 8 },
   tr: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   name: { flex: 1, paddingRight: 6 },
   cell: { textAlign: 'right', fontSize: 14 },

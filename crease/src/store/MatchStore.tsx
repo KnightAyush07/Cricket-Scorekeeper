@@ -5,16 +5,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { add, replay } from '@/engine/engine';
 import type { MatchEvent } from '@/engine/types';
-import type { StoredMatch } from '@/lib/match';
+import { clean, type StoredMatch } from '@/lib/match';
+import { isLogoData } from '@/lib/pickLogo';
 
 const KEY = 'crease.v1';
+// Each team logo is stored under its own key, so the main match data stays small.
+const LOGO_PREFIX = 'crease.logo.';
 
 interface Store {
   matches: Record<string, StoredMatch>;
   /** Player names used before, per team name, for quick-pick chips. */
   teams: Record<string, string[]>;
+  /** Last logo used per team name (lower case) -> logo id. */
+  teamLogos: Record<string, string>;
 }
-const empty: Store = { matches: {}, teams: {} };
+const empty: Store = { matches: {}, teams: {}, teamLogos: {} };
 
 /** Read saved data defensively: anything broken is ignored instead of crashing the app. */
 function parse(raw: string | null): Store {
@@ -30,7 +35,11 @@ function parse(raw: string | null): Store {
     for (const [t, l] of Object.entries(d?.teams ?? {})) {
       if (Array.isArray(l)) teams[t] = l.filter(n => typeof n === 'string');
     }
-    return { matches, teams };
+    const teamLogos: Record<string, string> = {};
+    for (const [t, id] of Object.entries(d?.teamLogos ?? {})) {
+      if (typeof id === 'string') teamLogos[t] = id;
+    }
+    return { matches, teams, teamLogos };
   } catch {
     return empty;
   }
@@ -47,6 +56,12 @@ interface MatchStoreValue {
   matches: Record<string, StoredMatch>;
   teams: Record<string, string[]>;
   saveError: string | null;
+  /** Logo image (data URI) for a logo id, or null. */
+  logo(id: string | null | undefined): string | null;
+  /** Logo id last used by a team with this name, or null. */
+  teamLogo(teamName: string): string | null;
+  /** Save a picked logo; resolves to its id, or null if saving failed. */
+  saveLogo(uri: string): Promise<string | null>;
   addMatch(m: StoredMatch): void;
   /** Validate with the engine and record the event. Returns error text or null. */
   act(id: string, e: MatchEvent): string | null;
@@ -60,15 +75,23 @@ export function MatchStoreProvider({ children }: { children: ReactNode }) {
   const [store, setStore] = useState<Store>(empty);
   const [ready, setReady] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [logos, setLogos] = useState<Record<string, string>>({});
   // Latest store, so act() can check an event synchronously and return the error.
   // Every change goes through update(), which keeps this in sync.
   const ref = useRef(store);
   const update = useCallback((next: Store) => { ref.current = next; setStore(next); }, []);
 
-  // Load once when the app starts.
+  // Load once when the app starts: matches, then all team logos.
   useEffect(() => {
     AsyncStorage.getItem(KEY)
       .then(raw => update(parse(raw)))
+      .then(() => AsyncStorage.getAllKeys())
+      .then(keys => AsyncStorage.multiGet(keys.filter(k => k.startsWith(LOGO_PREFIX))))
+      .then(pairs => {
+        const l: Record<string, string> = {};
+        for (const [k, v] of pairs) if (isLogoData(v)) l[k.slice(LOGO_PREFIX.length)] = v;
+        setLogos(l);
+      })
       .catch(() => setSaveError('Could not read saved matches.'))
       .finally(() => setReady(true));
   }, [update]);
@@ -81,9 +104,30 @@ export function MatchStoreProvider({ children }: { children: ReactNode }) {
       .catch(() => setSaveError('Could not save on this phone. Is the storage full?'));
   }, [store, ready]);
 
+  const logo = useCallback((id: string | null | undefined) => (id && logos[id]) || null, [logos]);
+  const teamLogo = useCallback((name: string) => store.teamLogos[clean(name).toLowerCase()] ?? null, [store.teamLogos]);
+
+  const saveLogo = useCallback(async (uri: string): Promise<string | null> => {
+    if (!isLogoData(uri)) return null;
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    try {
+      await AsyncStorage.setItem(LOGO_PREFIX + id, uri);
+      setLogos(l => ({ ...l, [id]: uri }));
+      return id;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const addMatch = useCallback((m: StoredMatch) => {
     const s = ref.current;
-    update({ ...s, matches: { ...s.matches, [m.id]: m } });
+    // Remember each team's logo choice (or that it has none) for next time.
+    const teamLogos = { ...s.teamLogos };
+    m.config.teams.forEach((t, i) => {
+      const id = m.logos?.[i];
+      if (id) teamLogos[t.toLowerCase()] = id; else delete teamLogos[t.toLowerCase()];
+    });
+    update({ ...s, matches: { ...s.matches, [m.id]: m }, teamLogos });
   }, [update]);
 
   const act = useCallback((id: string, e: MatchEvent): string | null => {
@@ -105,7 +149,7 @@ export function MatchStoreProvider({ children }: { children: ReactNode }) {
       if (e.type === 'batter') teams = remember(teams, c.teams[I.bat], e.name);
       if (e.type === 'bowler') teams = remember(teams, c.teams[I.bowl], e.name);
     }
-    update({ matches: { ...s.matches, [id]: copy }, teams });
+    update({ ...s, matches: { ...s.matches, [id]: copy }, teams });
     return null;
   }, [update]);
 
@@ -124,8 +168,8 @@ export function MatchStoreProvider({ children }: { children: ReactNode }) {
   }, [update]);
 
   const value = useMemo(
-    () => ({ ready, matches: store.matches, teams: store.teams, saveError, addMatch, act, undo, deleteMatch }),
-    [ready, store, saveError, addMatch, act, undo, deleteMatch],
+    () => ({ ready, matches: store.matches, teams: store.teams, saveError, logo, teamLogo, saveLogo, addMatch, act, undo, deleteMatch }),
+    [ready, store, saveError, logo, teamLogo, saveLogo, addMatch, act, undo, deleteMatch],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

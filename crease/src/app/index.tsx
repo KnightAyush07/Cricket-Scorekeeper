@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Page } from '@/components/Page';
+import { AppLogo, TeamLogo } from '@/components/TeamLogo';
 import { Button, Txt } from '@/components/ui';
 import { replay } from '@/engine/engine';
 import { useMatches } from '@/store/MatchStore';
@@ -10,14 +11,17 @@ import { fonts, useColors } from '@/theme';
 
 export default function Home() {
   const c = useColors();
-  const { matches, saveError } = useMatches();
+  const { matches, saveError, logo } = useMatches();
   const list = Object.values(matches).sort((a, b) => b.updated - a.updated);
   const newMatch = () => router.push('/new');
 
   return (
     <Page>
       <View style={s.top}>
-        <Txt variant="h1">Crease</Txt>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <AppLogo size={38} />
+          <Txt variant="h1">Crease</Txt>
+        </View>
         <Button kind="pri" label="New match" onPress={newMatch} />
       </View>
       <Txt variant="mute">Ball-by-ball scoring for local cricket. Matches are saved on this phone.</Txt>
@@ -46,6 +50,12 @@ export default function Home() {
                 onPress={() => router.push({ pathname: '/match/[id]', params: { id: m.id } })}
                 style={({ pressed }) => [s.row, { borderColor: c.line, backgroundColor: c.bg }, pressed && { opacity: 0.7 }]}
               >
+                <View style={s.badges}>
+                  <TeamLogo name={cf.teams[0]} uri={logo(m.logos?.[0])} size={34} ring={c.bg} />
+                  <View style={{ marginLeft: -10 }}>
+                    <TeamLogo name={cf.teams[1]} uri={logo(m.logos?.[1])} size={34} ring={c.bg} />
+                  </View>
+                </View>
                 <View style={{ flex: 1 }}>
                   <Txt variant="bold" numberOfLines={1}>{cf.teams[0]} v {cf.teams[1]}</Txt>
                   <Txt variant="mute">
@@ -82,5 +92,6 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 18, paddingBottom: 14 },
   empty: { alignItems: 'center', paddingVertical: 40, paddingHorizontal: 20, borderWidth: 1, borderStyle: 'dashed', borderRadius: 16, marginTop: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderWidth: 1, borderRadius: 14, minHeight: 64 },
+  badges: { flexDirection: 'row' },
   tag: { fontFamily: fonts.textBold, fontSize: 13, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 9, borderWidth: 1, overflow: 'hidden' },
 });

@@ -9,6 +9,8 @@ export interface StoredMatch extends Match {
   created: number; // timestamp (ms)
   updated: number;
   toss: { team: number; dec: 'bat' | 'bowl' };
+  /** Logo ids for team 1 and team 2 (optional; older matches have none). */
+  logos?: [string | null, string | null];
 }
 
 /** Trim, squash double spaces, max 40 characters. Used for every name typed in. */
@@ -39,7 +41,7 @@ export function validateSetup(s: SetupInput): string | null {
 }
 
 /** Build a new match from a valid setup form. */
-export function createMatch(s: SetupInput, now = Date.now()): StoredMatch {
+export function createMatch(s: SetupInput, now = Date.now(), logos: [string | null, string | null] = [null, null]): StoredMatch {
   const mx = s.maxOvers.trim() ? Number(s.maxOvers) : null;
   const batFirst = s.decision === 'bat' ? s.tossTeam : 1 - s.tossTeam;
   return {
@@ -47,6 +49,7 @@ export function createMatch(s: SetupInput, now = Date.now()): StoredMatch {
     created: now,
     updated: now,
     toss: { team: s.tossTeam, dec: s.decision },
+    logos,
     config: {
       teams: [clean(s.teamA), clean(s.teamB)],
       overs: Number(s.overs),

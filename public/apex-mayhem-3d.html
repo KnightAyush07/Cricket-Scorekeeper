@@ -164,8 +164,8 @@ body.menu #mini{display:none}
 
         <h2>Controls</h2>
         <div class="help">
-          <div><b>Controller</b><br>Left stick steer · <kbd>RT</kbd>/<kbd>A</kbd> gas · <kbd>LT</kbd>/<kbd>X</kbd> brake · <kbd>RB</kbd> battery boost · <kbd>Y</kbd> camera (driver view, onboard, chase) · <kbd>LB</kbd> change tyre · <kbd>Start</kbd> pause<br>Menu: D-pad ↑↓ pick a setting, ←→ change it; stick ←→ changes your driver</div>
-          <div><b>Keyboard 1</b> (join <kbd>Space</kbd>)<br><kbd>W A S D</kbd> drive · <kbd>Left Shift</kbd> boost · <kbd>Q</kbd> change tyre · <kbd>C</kbd> camera</div>
+          <div><b>Controller</b><br>Left stick steer · <kbd>RT</kbd>/<kbd>A</kbd> gas · <kbd>LT</kbd>/<kbd>X</kbd> brake · <kbd>RB</kbd> battery boost · <kbd>Y</kbd> / <kbd>D-pad ↑↓</kbd> camera (driver view, T-cam, onboard, nose, chase) · <kbd>LB</kbd> change tyre · <kbd>Start</kbd> pause<br>Menu: D-pad ↑↓ pick a setting, ←→ change it; stick ←→ changes your driver</div>
+          <div><b>Keyboard 1</b> (join <kbd>Space</kbd>)<br><kbd>W A S D</kbd> drive · <kbd>Left Shift</kbd> boost · <kbd>Q</kbd> change tyre · <kbd>C</kbd> / <kbd>V</kbd> camera</div>
           <div><b>Keyboard 2</b> (join <kbd>Right Shift</kbd>)<br>Arrow keys drive · <kbd>Right Shift</kbd> or <kbd>/</kbd> boost · <kbd>.</kbd> change tyre · <kbd>,</kbd> camera</div>
           <div><b>Pit stops</b><br>Drive into the pit lane and stop in the yellow box. Your chosen next tyre is fitted. Sit behind a car to get a tow.</div>
         </div>
@@ -419,6 +419,7 @@ const G={ chassis:new THREE.BoxGeometry(24,3.2,6), nose:new THREE.BoxGeometry(13
   rimF:new THREE.CylinderGeometry(1.9,1.9,3.9,12).rotateX(Math.PI/2), rimR:new THREE.CylinderGeometry(2,2,4.5,12).rotateX(Math.PI/2),
   ringF:new THREE.TorusGeometry(2.45,0.32,6,18), ringR:new THREE.TorusGeometry(2.6,0.34,6,18),
   steer:new THREE.TorusGeometry(0.95,0.16,6,18).rotateY(Math.PI/2), steerHub:new THREE.BoxGeometry(0.25,0.6,1.1), mirror:new THREE.BoxGeometry(0.8,1,2.2),
+  tcam:new THREE.BoxGeometry(0.7,0.55,3), tcamPost:new THREE.BoxGeometry(0.5,1.2,0.5),
   shadow:new THREE.PlaneGeometry(36,20).rotateX(-Math.PI/2), marker:new THREE.ConeGeometry(2,4,10).rotateX(Math.PI) };
 const M={ dark:std(0x17191c,0.6,0.2), rubber:lam(0x101010), rim:std(0x2b2f33,0.3,0.7), shadow:new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.32,depthWrite:false}),
   cmp:{S:new THREE.MeshBasicMaterial({color:0xe5402f}), M:new THREE.MeshBasicMaterial({color:0xffd60a}), H:new THREE.MeshBasicMaterial({color:0xeef2f4})} };
@@ -444,6 +445,7 @@ function makeCarMesh(c){
   if(c.human){ const mk=add(G.marker,new THREE.MeshBasicMaterial({color:new THREE.Color(c.player.color).getHex()}),0,22,0); g.userData.marker=mk; }
   const sw=new THREE.Group(); sw.position.set(3.3,4.6,0); g.add(sw); add(G.steer,M.dark,0,0,0,sw); add(G.steerHub,M.rim,0,0,0,sw);
   add(G.mirror,M.dark,5.5,5.2,4.6); add(G.mirror,M.dark,5.5,5.2,-4.6);
+  add(G.tcamPost,M.dark,-3.4,9.2,0); add(G.tcam,wing,-3.4,9.9,0);
   g.userData.sw=sw;
   g.userData.wheels=wheels; g.userData.spin=0; g.userData.compound=c.compound;
   g.scale.setScalar(0.75); scene.add(g); carMeshes.set(c,g); return g;
@@ -460,7 +462,7 @@ function syncCars(dt){
 }
 
 // ---------- cameras & viewports ----------
-const CAM_NAMES=["Driver view","Onboard T-cam","Chase cam","Far chase cam"];
+const CAM_NAMES=["Driver view","T-cam","Onboard cam","Nose cam","Chase cam","Far chase cam"];
 function layoutViewports(){
   const ps=(state==="lobby")?[]:players.filter(p=>cars.some(c=>c.player===p));
   let rects;
@@ -471,19 +473,28 @@ function layoutViewports(){
   for(const h of hudCards){ const vp=viewports.find(v=>v.player===h.p); if(!vp){ h.vp.hidden=true; continue; }
     h.vp.hidden=false; Object.assign(h.vp.style,{left:vp.x+"px",top:vp.y+"px",width:vp.w+"px",height:vp.h+"px"}); h.vp.classList.toggle("small",vp.w<560||vp.h<300); }
 }
+// on-car cameras, in metres-ish car-local terms: fwd = along the car, side = to the right, up = height
+const ONBOARD=[
+  {fwd:1.0,  side:0,    up:4.9, look:120, drop:1.4, fov:78},   // driver's eyes, under the halo
+  {fwd:-1.9, side:0,    up:7.7, look:120, drop:4.4, fov:70},   // T-cam on top of the airbox, over the helmet
+  {fwd:1.2,  side:-3.3, up:6.2, look:140, drop:3.0, fov:72},   // side onboard, past the front-left tyre
+  {fwd:14.2, side:0,    up:3.6, look:140, drop:2.0, fov:76},   // nose cam at the tip, above the front wing
+];
 function placeCam(cam,c,mode,dt,aspect){
   c.camH = c.camH==null ? c.h : c.camH+wrapA(c.h-c.camH)*Math.min(1,dt*5);
   const sp=Math.hypot(c.vx,c.vy), f=Math.min(1,sp/VMAX);
-  if(mode<=1){ // driver's eye (inside the helmet, under the halo) or T-cam above the airbox
-    const h=c.h, fx=Math.cos(h), fz=Math.sin(h), back=mode===0?-1.0:2.6, ht=mode===0?4.9:7.2;
-    const shake=(Math.random()-0.5)*0.06*f;
-    cam.position.set(c.x-fx*back, ht+shake, c.y-fz*back);
-    cam.lookAt(c.x+fx*120, ht-1.4, c.y+fz*120);
+  const o=ONBOARD[mode];
+  if(o){
+    const h=c.h, fx=Math.cos(h), fz=Math.sin(h), rx=-fz, rz=fx;          // forward and right in world x/z
+    const shake=(Math.random()-0.5)*(mode===3?0.1:0.06)*f;
+    const x=c.x+fx*o.fwd+rx*o.side, z=c.y+fz*o.fwd+rz*o.side;
+    cam.position.set(x, o.up+shake, z);
+    cam.lookAt(x+fx*o.look, o.up-o.drop, z+fz*o.look);
     cam.rotateZ(-(c.input.steer||0)*0.035*f);   // lean into corners
-    cam.fov=(mode===0?78:70)+f*8; cam.near=0.2;
+    cam.fov=o.fov+f*8; cam.near=0.2;
   } else {
-    const h=c.camH, d=mode===3?95:52, ht=mode===3?34:16, fx=Math.cos(h), fz=Math.sin(h);
-    cam.position.set(c.x-fx*d,ht,c.y-fz*d); cam.lookAt(c.x+fx*40,mode===3?2:7,c.y+fz*40);
+    const h=c.camH, far=mode===5, d=far?95:52, ht=far?34:16, fx=Math.cos(h), fz=Math.sin(h);
+    cam.position.set(c.x-fx*d,ht,c.y-fz*d); cam.lookAt(c.x+fx*40,far?2:7,c.y+fz*40);
     cam.fov=66+f*14; cam.near=2;
   }
   cam.aspect=aspect; cam.updateProjectionMatrix();
@@ -513,7 +524,7 @@ function render(dt){
   const L=$("lights"); const show=state==="countdown"||(state==="race"&&session==="race"&&raceTime<1);
   L.hidden=!show; if(show) [...L.children].forEach((d,i)=>d.className=state==="race"?"go":i<lit?"on":"");
 }
-function toggleCam(device){ const p=playerFor(device); if(!p) return; p.camMode=((p.camMode||0)+1)%4; toast("P"+(players.indexOf(p)+1)+": "+CAM_NAMES[p.camMode]); }
+function toggleCam(device,dir=1){ const p=playerFor(device); if(!p) return; p.camMode=((p.camMode||0)+dir+CAM_NAMES.length)%CAM_NAMES.length; toast("P"+(players.indexOf(p)+1)+": "+CAM_NAMES[p.camMode]); }
 
 // ---------- minimap ----------
 const mini=$("mini"), mctx=mini.getContext("2d"); let miniBase=null, miniS=1, miniOx=0, miniOy=0;
@@ -1087,7 +1098,7 @@ window.addEventListener("keydown",e=>{
   } else if(state==="race"||state==="countdown"){
     if(e.code==="Escape"||e.code==="KeyP") pause();
     else if(e.code==="KeyQ") changeTyre("kbA"); else if(e.code==="Period") changeTyre("kbB");
-    else if(e.code==="KeyC") toggleCam("kbA"); else if(e.code==="Comma") toggleCam("kbB");
+    else if(e.code==="KeyC") toggleCam("kbA",1); else if(e.code==="KeyV") toggleCam("kbA",-1); else if(e.code==="Comma") toggleCam("kbB",1);
   }
   else if(state==="paused"){ if(e.code==="Escape"||e.code==="KeyP") resume(); else if(e.code==="KeyX") toLobby(); }
   else if(state==="results"){ if(e.code==="Enter") resultsAction&&resultsAction(); else if(e.code==="Escape") toLobby(); }
@@ -1117,7 +1128,7 @@ function pollPads(){
       if(edge(13)){ selSetting=(selSetting+1)%SETTINGS.length; renderLobby(); }
       if(edge(14)) cycle(SETTINGS[selSetting].key,-1); if(edge(15)) cycle(SETTINGS[selSetting].key,1);
       if(dirEdge) cycleDriver(dev,dirEdge);
-    } else if(state==="race"||state==="countdown"){ if(edge(9)) pause(); if(edge(4)) changeTyre(dev); if(edge(3)) toggleCam(dev); }
+    } else if(state==="race"||state==="countdown"){ if(edge(9)) pause(); if(edge(4)) changeTyre(dev); if(edge(3)||edge(12)) toggleCam(dev,1); if(edge(13)) toggleCam(dev,-1); }
     else if(state==="paused"){ if(edge(9)||edge(0)) resume(); else if(edge(8)||edge(1)) toLobby(); }
     else if(state==="results"){ if(edge(0)||edge(9)) resultsAction&&resultsAction(); else if(edge(1)) toLobby(); }
     prev.b=now; prev.x=dir;

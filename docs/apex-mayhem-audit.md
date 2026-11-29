@@ -217,3 +217,25 @@ sector timing and gaps; minimap; timing tower; team radio; Graphics High/Low.
 - Brake assist follows the AI's speed plan, which is built for the racing line; on a very different line
   it can be slightly early or late. It does not manage the throttle on corner exit.
 - Driving aids are one setting for all human players, not per player.
+
+## 8. Racing line guide
+
+### What changed
+- New setting **Racing line**: Off / Corners (default) / Full (lobby key F). Each human player sees a line
+  on the computed racing line for about 365 m ahead of their own car; in split-screen every view shows only
+  its own player's line, and it is hidden in the mirrors and in the pit lane.
+- Colour comes from the car's current speed: working back from the end of the line, the fastest speed at
+  each point from which the car could still brake (at 90% of its braking grip) for everything after it.
+  Red where the car is already faster than that (the braking zone), yellow within 50 km/h of it (lift or get
+  ready to brake), green elsewhere. It uses the same speed plan as brake assist, scaled for tyre grip and
+  rain. Corners mode hides the green parts on full-throttle straights.
+
+### Measured (automated, Monza, AI driving the player car)
+- The start of the red section moved towards the car at the car's speed and reached it at 499–517 m, where
+  the AI started braking (515–517 m). While braking, red stayed about 15 m ahead of the car; at the apex
+  the line turned yellow and green.
+- 2-player split-screen: each view showed its own line; no errors.
+
+### Known issues
+- Like brake assist, it follows the AI's speed plan; a human who takes a different line will find it a little
+  early or late in places. It has not been tried by a human player yet.

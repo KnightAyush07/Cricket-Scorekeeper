@@ -182,3 +182,38 @@ sector timing and gaps; minimap; timing tower; team radio; Graphics High/Low.
   (also seen in the previous build).
 - The pit-entry problem from Milestone 2 remains (DSQs under the two-compound rule in some races).
 - The circuits are still flat; there is no elevation yet.
+
+## 7. Driving aids and barrier collisions
+
+### What changed
+- **Separate driving aids** replace the single Assists setting (they apply to all human players; Arcade rules
+  switch ABS, traction and stability control on):
+  - *Brake assist* Off / Low / High. It compares the car's speed with the speed plan the AI uses (`T.vt`,
+    scaled to the tyres' current grip, wetness and distance from the racing line) over the next ~0.15 s.
+    High brakes as hard as needed and lifts the throttle; Low adds up to 55% braking when the car is more
+    than 6 km/h too fast. The HUD shows "Brake assist" while it acts.
+  - *ABS* On / Off; *Traction control* Full / Medium (lets a little wheelspin through) / Off;
+    *Stability control* On / Off (yaw control plus the steering limit at the front tyres' peak slip).
+- **Barrier collisions use the car's footprint** (front wing to rear wing, wheel to wheel) instead of its
+  centre point, so no part of the car goes into a barrier. The contact is a rigid-body impulse at the
+  corner that touches, with restitution and friction per barrier type (`BARRIERS`), so off-centre hits
+  spin the car. Tyre walls and TecPro blocks are pushed back by hard hits (up to about 1.1 m and 0.7 m)
+  and stay deformed for the rest of the race; the tyres, belt and blocks move on screen. Barrier models
+  now sit exactly on the collision line. The pit-lane outer wall still uses the car's centre.
+
+### Measured (automated tests; no physical hardware)
+| Test | Result |
+|---|---|
+| Crashes into each barrier type (150 km/h at 30°, 250 km/h at 15°, 120 km/h at 80°) | No part of the car past the barrier face in any case |
+| Speed 0.5 s after the hit | Tyre wall 0–2 km/h (car caught); TecPro 22–135; concrete 23–201; armco 30–204 (glancing hits keep speed) |
+| Barrier pushed back | Tyre wall 0.54–0.74 m, TecPro 0.30–0.67 m, concrete 0 |
+| A driver who steers well but never brakes (lifts only), 2 laps | Off: 9–15 barrier hits, up to 46% damage. Low: 1–5 hits, no damage. High: 0–4 hits, no damage, 0.1% off track at Budapest and São Paulo |
+| 12-car races, all 8 circuits | All cars finished; 1.4–3.6% off track except Zandvoort 5.8–6.5% (previous build 4.0%) |
+| Solo AI laps | Same as before; the occasional Sakhir hairpin run-wide also happens in the previous build |
+
+### Known issues
+- Zandvoort: AI cars spend more time off track than before, because a car that hits a tyre wall now
+  stops in the gravel instead of bouncing back onto the track.
+- Brake assist follows the AI's speed plan, which is built for the racing line; on a very different line
+  it can be slightly early or late. It does not manage the throttle on corner exit.
+- Driving aids are one setting for all human players, not per player.

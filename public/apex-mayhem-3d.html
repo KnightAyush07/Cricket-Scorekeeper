@@ -163,7 +163,8 @@ body.menu #mini{display:none}
             <li><b>Track limits</b> – all four wheels past the white line: 2 warnings, a black-and-white flag, then a 5 s penalty each time.</li>
             <li><b>Start</b> – five red lights; moving before they go out is a jump start: 5 s penalty.</li>
             <li><b>DRS</b> – in the DRS zones on long straights, open the rear wing for less drag. In a race you need to be within 1 s of the car ahead at the detection point (from lap 3); not in the wet or under VSC. Braking closes it.</li>
-            <li><b>Assists</b> – Full: ABS, traction and stability control. Medium: ABS and traction control. Off: lock-ups, wheelspin and spins are up to you.</li>
+            <li><b>Brake assist</b> – brakes for you before corners. Low: helps with part of the braking when you arrive too fast. High: does all the braking needed and lifts the throttle. Off: braking is up to you.</li>
+            <li><b>ABS</b> stops the wheels locking. <b>Traction control</b> – Full stops wheelspin, Medium allows a little, Off none. <b>Stability control</b> catches slides and keeps the steering from overdriving the front tyres. (Arcade rules switch ABS, traction and stability control on.)</li>
             <li><b>Battery</b> charges when you brake. Cross the line within 1 s of the car ahead (from lap 3) for <b>Overtake Mode</b>: extra energy.</li>
             <li><b>Blue flag</b> – when the leader is about to lap you, let them through.</li>
             <li><b>Classification</b> – complete 90% of the winner's laps or you are not classified (no points).</li>
@@ -601,20 +602,25 @@ function buildScene(){
   // barriers along the line the cars collide with: concrete walls by the pits and in tight sections, TecPro blocks
   // outside fast corners, tyre walls outside slow corners, armco (two rails on posts) everywhere else
   const railM=std(0xd5dadf,0.35,0.75), wallM2=new THREE.MeshLambertMaterial({map:wallTex}), beltM=new THREE.MeshLambertMaterial({map:beltTex});
-  const posts=[], tec=[[],[],[]], tyres=[], fencePosts=[];
-  for(const si of [0,1]){ const side=si?1:-1, type=new Uint8Array(N);   // 0 armco, 1 concrete, 2 TecPro, 3 tyre wall
-    for(let i=0;i<N;i++){ const w=wallAt(i,side), ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S), outside=Math.sign(ks)===-side;
-      type[i]=(inPitRange(i)||w<=HW+36)?1:(outside&&Math.abs(ks)>0.0011?(T.vt[i]<VMAX*0.45?3:T.vt[i]<VMAX*0.95?2:0):0); }
-    for(const [a,b] of runsWhere(i=>type[i]===0)){ vstrip(a,b,side,i=>wallAt(i,side)+2,1.6,3.0,railM,30); vstrip(a,b,side,i=>wallAt(i,side)+2,3.4,4.8,railM,30);
-      for(let k=a;k<=b;k+=2){ const o=wallAt(k,side)+2.6; posts.push([P[k][0]+T.nx[k]*o*side,2.6,P[k][1]+T.ny[k]*o*side,-T.ang[k]]); } }
-    for(const [a,b] of runsWhere(i=>type[i]===1)) vstrip(a,b,side,i=>wallAt(i,side)+1,0,6.5,wallM2,25);
-    for(const [a,b] of runsWhere(i=>type[i]===2)) for(let k=a;k<=b;k+=2){ const o=wallAt(k,side)+2.6; tec[(k>>1)%3].push([P[k][0]+T.nx[k]*o*side,3.2,P[k][1]+T.ny[k]*o*side,-T.ang[k]]); }
-    for(const [a,b] of runsWhere(i=>type[i]===3)){ vstrip(a,b,side,i=>wallAt(i,side)+0.05,0,5.2,beltM,25);
-      for(let k=a;k<=b;k+=1){ const o=wallAt(k,side)+2.6; tyres.push([P[k][0]+T.nx[k]*o*side,2.2,P[k][1]+T.ny[k]*o*side,0]); tyres.push([P[k][0]+T.nx[k]*o*side,5,P[k][1]+T.ny[k]*o*side,0]); } }
-    for(let k=0;k<N;k+=6){ const o=wallAt(k,side)+2.4; fencePosts.push([P[k][0]+T.nx[k]*o*side,7.5,P[k][1]+T.ny[k]*o*side,-T.ang[k]]); } }
+  const posts=[], tec=[[],[],[]], tyres=[], fencePosts=[], BT=barrierTypes(); if(!T.dent) resetDents();
+  barrierVis=[new Map(),new Map()]; const reg=(si,k,it)=>{ const m=barrierVis[si]; if(!m.has(k)) m.set(k,[]); m.get(k).push(it); };
+  for(const si of [0,1]){ const side=si?1:-1, type=BT[si];
+    for(const [a,b] of runsWhere(i=>type[i]===0)){ vstrip(a,b,side,i=>wallAt(i,side)+0.3,1.6,3.0,railM,30); vstrip(a,b,side,i=>wallAt(i,side)+0.3,3.4,4.8,railM,30);
+      for(let k=a;k<=b;k+=2){ const o=wallAt(k,side)+0.9; posts.push([P[k][0]+T.nx[k]*o*side,2.6,P[k][1]+T.ny[k]*o*side,-T.ang[k]]); } }
+    for(const [a,b] of runsWhere(i=>type[i]===1)) vstrip(a,b,side,i=>wallAt(i,side)+0.1,0,6.5,wallM2,25);
+    for(const [a,b] of runsWhere(i=>type[i]===2)) for(let k=a;k<=b;k+=1){ const o=wallAt(k,side)+2.6, L=tec[k%3];   // one block per sample, face on the barrier line
+      L.push([P[k][0]+T.nx[k]*o*side,3.2,P[k][1]+T.ny[k]*o*side,-T.ang[k],S*1.02/8.4,1,1]); reg(si,k,{list:L,i:L.length-1}); }
+    for(const [a,b] of runsWhere(i=>type[i]===3)){ const belt=vstrip(a,b,side,i=>wallAt(i,side)+0.05,0,5.4,beltM,25);
+      for(let k=a;k<=b;k++){ reg(si,k,{belt:true,mesh:belt,v:(k-a)*2,off:wallAt(k,side)+0.05});
+        for(const t of [0,0.5]){ const k2=sIdx(k+1), o=wallAt(k,side)+2.4, x=(P[k][0]+T.nx[k]*o*side)*(1-t)+(P[k2][0]+T.nx[k2]*o*side)*t, z=(P[k][1]+T.ny[k]*o*side)*(1-t)+(P[k2][1]+T.ny[k2]*o*side)*t;
+          for(const y of [1.4,4.2]){ tyres.push([x,y,z,0]); reg(si,k,{list:tyres,i:tyres.length-1}); }
+          const o2=o+4.6, x2=(P[k][0]+T.nx[k]*o2*side)*(1-t)+(P[k2][0]+T.nx[k2]*o2*side)*t, z2=(P[k][1]+T.ny[k]*o2*side)*(1-t)+(P[k2][1]+T.ny[k2]*o2*side)*t;
+          tyres.push([x2,1.4,z2,0]); reg(si,k,{list:tyres,i:tyres.length-1,w:0.5}); } } }
+    for(let k=0;k<N;k+=6){ const o=wallAt(k,side)+(type[k]===3?9:type[k]===2?6:1.6); fencePosts.push([P[k][0]+T.nx[k]*o*side,7.5,P[k][1]+T.ny[k]*o*side,-T.ang[k]]); } }
   instanced(new THREE.BoxGeometry(0.7,5.2,0.7),lam(0x5f666d),posts);
-  const tecG=new THREE.BoxGeometry(8.4,6.4,5.2); [0xd32f2f,0x1f5fbf,0xf2f2f2].forEach((col,k)=>instanced(tecG,lam(col),tec[k],true));
-  instanced(new THREE.CylinderGeometry(2.3,2.3,2.8,10),lam(0x18191b),tyres);
+  const tecG=new THREE.BoxGeometry(8.4,6.4,5.2); [0xd32f2f,0x1f5fbf,0xf2f2f2].forEach((col,k)=>{ tec[k].mesh=instanced(tecG,lam(col),tec[k],true); });
+  tyres.mesh=instanced(new THREE.CylinderGeometry(2.3,2.3,2.8,8),lam(0x18191b),tyres);
+  for(const si of [0,1]) for(let k=0;k<N;k++) if(T.dent[si][k]>0) dentVisual(si,k);
   if(hi()) instanced(new THREE.BoxGeometry(0.6,15,0.6),lam(0x4a5056),fencePosts);
   // braking boards: 150 / 100 / 50 m before the big stops, on the outside
   const boardG=new THREE.BoxGeometry(0.6,9,6.5), postG=new THREE.BoxGeometry(0.5,4,0.5); let skipTo=-1;
@@ -915,6 +921,22 @@ function readInputRaw(p,dt){
   if(bp(gp,14)) x=-1; if(bp(gp,15)) x=1;
   return {steer:x, throttle:Math.max(bv(gp,7), bp(gp,0)?1:0), brake:Math.max(bv(gp,6), bp(gp,2)?1:0), boost:bp(gp,5), drs:bp(gp,1)};
 }
+// brake assist: compares the car's speed with the speed it can carry into the corners just ahead (the same plan the AI uses,
+// scaled to the grip the tyres have now) and brakes, fully on High or partly on Low, when the driver arrives too fast
+function brakeAssist(c,inp){
+  c.baOn=false; const lvl=val("brakeAssist");
+  if(lvl==="Off" || !c.onTrack || c.inPitLane || state!=="race") return inp;
+  const sp=Math.hypot(c.vx,c.vy); if(sp<40/3.6*U) return inp;
+  const fwd=(c.vx*Math.cos(T.ang[c.idx])+c.vy*Math.sin(T.ang[c.idx]))>0; if(!fwd) return inp;
+  const look=Math.round((10+sp*0.15)/S), gripNow=Math.min(tyreMu(c,0),tyreMu(c,1))/1.95*(1-0.12*c.damage);
+  let vA=1e9; for(let o=0;o<=look;o++) vA=Math.min(vA,T.vt[(c.idx+o)%T.N]);
+  const offLine=Math.min(1,Math.abs(c.lat-T.rl[c.idx])/HW);   // away from the racing line the corner is tighter
+  vA*=Math.sqrt(Math.min(1.04,gripNow/0.95))*(1-0.05*wet)*(lvl==="High"?0.97:1)*(1-0.06*offLine);
+  const over=sp-vA, k=over/(12/3.6*U), out={...inp};
+  if(lvl==="High"){ if(over>0){ out.brake=Math.max(inp.brake,clamp(k,0.15,1)); out.throttle=0; }
+    else out.throttle=Math.min(inp.throttle||0, clamp(-over/(4/3.6*U),0,1)+(T.vt[(c.idx+look)%T.N]>=VMAX*0.98?1:0)); }
+  else if(over>6/3.6*U) out.brake=Math.max(inp.brake,0.55*clamp(k-0.5,0,1));
+  c.baOn=out.brake>inp.brake+0.05; return out; }
 function rumble(car,strong,weak,ms){ if(!car.player||car.player.pad==null) return; const gp=getPads()[car.player.pad];
   const va=gp&&gp.vibrationActuator; if(va&&va.playEffect){ try{ va.playEffect("dual-rumble",{duration:ms,strongMagnitude:strong,weakMagnitude:weak}).catch(()=>{}); }catch(e){} } }
 
@@ -940,14 +962,17 @@ const SETTINGS = [
   {key:"weather", label:"Weather",  hot:"E", vals:["Dry","Wet","Changing"]},
   {key:"incidents", label:"Incidents", hot:"I", vals:["On","Off"]},
   {key:"graphics", label:"Graphics", hot:"N", vals:["High","Low"]},
-  {key:"assists", label:"Assists", hot:"J", vals:["Full","Medium","Off"]},
+  {key:"brakeAssist", label:"Brake assist", hot:"J", vals:["Off","Low","High"]},
+  {key:"abs",   label:"ABS",        hot:"H", vals:["On","Off"]},
+  {key:"tc",    label:"Traction control", hot:"Y", vals:["Full","Medium","Off"]},
+  {key:"esc",   label:"Stability control", hot:"X", vals:["On","Off"]},
   {key:"gearbox", label:"Gearbox", hot:"B", vals:["Auto","Manual"]},
 ];
 const LEVELS = [{lo:.78,hi:.85},{lo:.86,hi:.93},{lo:.93,hi:.99}];
 
 // ---------- game state ----------
 let state="lobby";
-const settings={mode:0, track:0, laps:0, ai:2, level:1, rules:0, quali:0, weather:0, incidents:0, graphics:0, assists:0, gearbox:0};
+const settings={mode:0, track:0, laps:0, ai:2, level:1, rules:0, quali:0, weather:0, incidents:0, graphics:0, brakeAssist:0, abs:0, tc:0, esc:0, gearbox:0};
 const val=k=>SETTINGS.find(s=>s.key===k).vals[settings[k]];
 const real=()=>settings.rules===0;
 let selSetting=0;
@@ -1061,6 +1086,7 @@ function buildEntries(){
     .concat(pool.slice(0,aiN).map(d=>({driver:d, player:null, skill:lv.lo+Math.random()*(lv.hi-lv.lo)})));
 }
 function startEvent(){
+  resetDents();
   if(players.length===0){ toast("Join with a controller (A) or keyboard (Space) first"); return; }
   const waiting=players.find(p=>p.device==="pending"); if(waiting){ toast("P"+(players.indexOf(waiting)+1)+": press A on your controller first, or pick other controls"); return; }
   ensureAudio();
@@ -1184,7 +1210,7 @@ function aiInput(c,dt){
   // stuck (nose in a barrier, beached): reverse away for a moment, steering so the nose swings back towards the track
   if(!c.dnf && c.servicing<=0 && state==="race"){
     if(c.unstuck>0){ c.unstuck-=dt; return {steer:-Math.sign(wrapA(T.ang[c.idx]-c.h))||1, throttle:0, brake:1, boost:false, drs:false}; }
-    const atWall=!c.onTrack || Math.abs(c.lat)>wallAt(c.idx,Math.sign(c.lat)||1)-8;   // only beached or against a barrier counts, never waiting in traffic
+    const atWall=!c.onTrack || Math.abs(c.lat)>wallAt(c.idx,Math.sign(c.lat)||1)-8 || raceTime-(c.wallT??-9)<0.6;   // only beached or against a barrier counts, never waiting in traffic
     if(sp<14 && (c.input.throttle||0)>0.1 && atWall && raceTime>c.react+3) c.stuckT=(c.stuckT||0)+dt; else c.stuckT=0;   // crawling (under ~10 km/h) off the track for over a second
     if(c.stuckT>1.2){ c.stuckT=0; c.unstuck=1.4; } }
   const lapsLeft=totalLaps()-Math.max(0,c.laps)-1;
@@ -1272,7 +1298,11 @@ function tyreMu(c,rear){ // friction coefficient of one axle: compound and weath
   const base=1.95*(real()?tyrePace(k):(1-0.25*wet)*1.06);
   return base*temp*(0.78+0.22*(rear?c.twR:c.twF)/100)*(1-0.06*(rear?c.flatR:c.flatF))*(rear?1.04:1);   // wider rear tyres
 }
-function assistOf(c){ return c.human ? (real()?val("assists"):"Full") : "AI"; }
+// driving aids for a car: humans use the lobby settings (Arcade rules switch everything on), the AI uses ABS and traction control
+function assistOf(c){
+  if(!c.human) return {abs:true, tc:"Full", esc:false, steer:false};
+  if(!real()) return {abs:true, tc:"Full", esc:true, steer:true};
+  const esc=val("esc")==="On"; return {abs:val("abs")==="On", tc:val("tc"), esc, steer:esc}; }
 function tyreThermal(c,rear,Psl,au,dt){
   const k=c.compound, tt=TT[k], amb=35-15*wet, ts=rear?"tsR":"tsF", tc=rear?"tcR":"tcF", tw=rear?"twR":"twF";
   const heat=(Psl/1000*0.045+0.07*au)*tt.warm, cool=(c[ts]-amb)*0.02*(1+au/40)*(1+3*wet);
@@ -1285,7 +1315,7 @@ function tyreThermal(c,rear,Psl,au,dt){
 function vehicleStep(c,inp,dt,capU,grass){
   const ch=Math.cos(c.h), sh=Math.sin(c.h);
   let u=(c.vx*ch+c.vy*sh)/U, v=(-c.vx*sh+c.vy*ch)/U, r=c.r;
-  const au=Math.abs(u), m=VEH.mass+c.fuel, g=9.81, as=assistOf(c), abs=as!=="Off", tc=as!=="Off", esc=as==="Full";
+  const au=Math.abs(u), m=VEH.mass+c.fuel, g=9.81, as=assistOf(c), abs=as.abs, tc=as.tc!=="Off", esc=as.esc;
   // aerodynamics: drag and downforce grow with speed²; DRS sheds drag and rear downforce; a car close ahead gives a tow but costs downforce
   const q=0.5*1.225*u*u, tow=c.towF;
   const cda=VEH.CdA*(c.drsOpen?0.82:1)*(1-0.22*tow)*(1+0.1*wet), down=q*VEH.ClA*(1-0.12*tow);
@@ -1299,7 +1329,7 @@ function vehicleStep(c,inp,dt,capU,grass){
   const st=c.surfType, surf=st==="gravel"?0.36:st==="tarmac"?0.88:grass?0.5:(c.onKerb?0.92:1);   // gravel traps: little grip and they bog the car down
   const DF=axleCap(FzF,tyreMu(c,0)*surf,0.58), DR=axleCap(FzR,tyreMu(c,1)*surf,0.42);   // 58% of roll stiffness at the front
   let delta=clamp(inp.steer,-1,1)*steerLock(au);   // reversing: same wheel angle, so the nose swings the other way (as in a real car)
-  if(c.human && as!=="Off" && u>6){ const flow=Math.atan((v+VEH.a*r)/u); delta=clamp(delta,flow-0.11,flow+0.11); }   // steering assist: never past the front tyres' peak slip
+  if(as.steer && u>6){ const flow=Math.atan((v+VEH.a*r)/u); delta=clamp(delta,flow-0.11,flow+0.11); }   // steering assist: never past the front tyres' peak slip
   c.delta=delta;
   // engine and gearbox
   const gr=GEARS[c.gear-1]; let rpm=au/VEH.rW*gr*9.5493;
@@ -1326,7 +1356,8 @@ function vehicleStep(c,inp,dt,capU,grass){
   else if(inp.brake>0 && (inp.throttle||0)<0.05){ if(u>-3) FxR-=2600; }      // stopped or rolling back: holding brake reverses slowly (up to ~11 km/h)
   // traction at the rear: traction control trims it, otherwise the wheels spin
   const lrT=Math.sqrt(Math.max(0,DR*DR-c.fyR*c.fyR));
-  if(tc && FxR>0.95*Math.max(lrT,au<8?0.7*DR:0)) FxR=0.95*Math.max(lrT,au<8?0.7*DR:0);   // at walking pace sideways sliding doesn't stop the car pulling away                    // traction control: drive only up to the grip left after cornering
+  const tcCap=as.tc==="Medium"?1.04:0.95;   // Medium lets a little wheelspin through
+  if(tc && FxR>tcCap*Math.max(lrT,au<8?0.7*DR:0)) FxR=tcCap*Math.max(lrT,au<8?0.7*DR:0);   // at walking pace sideways sliding doesn't stop the car pulling away                    // traction control: drive only up to the grip left after cornering
   if(Math.abs(FxR)>DR){ if(abs && FxR*Math.sign(u)<0) FxR=Math.sign(FxR)*0.95*DR; else { if(FxR>0) c.spinR=true; else c.lockR=true; FxR=Math.sign(FxR)*0.85*DR; } }
   // lateral forces from slip angles, limited to what the longitudinal force leaves (friction ellipse)
   const uu=Math.max(au,1), af=Math.atan2(v+VEH.a*r,uu)-delta, ar=Math.atan2(v-VEH.b*r,uu);
@@ -1430,6 +1461,26 @@ function computeFlags(){
   }
 }
 // distance from the centre line to the barrier on one side (side = +1 right, -1 left)
+// barrier type along each side: 0 armco, 1 concrete wall, 2 TecPro blocks, 3 tyre wall
+// e: restitution, mu: friction against the barrier, soft: how far (units) the barrier can be pushed back by a hit
+const BARRIERS=[{e:0.30,mu:0.30,soft:0.6,dmg:1}, {e:0.25,mu:0.35,soft:0,dmg:1}, {e:0.12,mu:0.60,soft:3.5,dmg:0.6}, {e:0.06,mu:0.85,soft:6,dmg:0.4}];
+function barrierTypes(){
+  if(T.btype) return T.btype; const N=T.N, out=[new Uint8Array(N),new Uint8Array(N)];
+  for(const si of [0,1]){ const side=si?1:-1;
+    for(let i=0;i<N;i++){ const w=wallAt(i,side), ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S), outside=Math.sign(ks)===-side;
+      out[si][i]=(inPitRange(i)||w<=HW+36)?1:(outside&&Math.abs(ks)>0.0011?(T.vt[i]<VMAX*0.45?3:T.vt[i]<VMAX*0.95?2:0):0); } }
+  return T.btype=out; }
+// barriers pushed back by impacts (per race): units per sample on each side, and the scene objects that move with them
+let barrierVis=null;
+function resetDents(){ if(T.dent && (T.dent[0].some(v=>v>0)||T.dent[1].some(v=>v>0))) builtFor=null; T.dent=[new Float32Array(T.N),new Float32Array(T.N)]; }
+function dentVisual(si,k){
+  if(!barrierVis || builtFor!==T) return; const e=barrierVis[si].get(k); if(!e) return; const d=T.dent[si][k], q=new THREE.Object3D(), side=si?1:-1, dirty=new Set();
+  for(const it of e){
+    if(it.belt){ const pa=it.mesh.geometry.attributes.position, o=it.off+d; for(const v of [it.v,it.v+1]){ pa.setX(v,T.pts[k][0]+T.nx[k]*o*side); pa.setZ(v,T.pts[k][1]+T.ny[k]*o*side); } pa.needsUpdate=true; continue; }
+    const b=it.list[it.i], mesh=it.list.mesh; if(!mesh) continue; const w=it.w||1;
+    q.position.set(b[0]+T.nx[k]*side*d*w, b[1], b[2]+T.ny[k]*side*d*w); q.rotation.set((it.i%3-1)*0.04*d, (b[3]||0)+(it.i%2?1:-1)*0.03*d, (it.i%5-2)*0.03*d);
+    q.scale.set(b[4]||1,b[5]||1,b[6]||1); q.updateMatrix(); mesh.setMatrixAt(it.i,q.matrix); dirty.add(mesh); }
+  for(const m of dirty) m.instanceMatrix.needsUpdate=true; }
 function wallAt(i,side){
   const N=T.N; if(i>=T.pitIn-14 || i<=T.pitAfter+14) return side===T.outSign ? PIT_OFF+PHW+4 : HW+50;
   const ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S);           // signed curvature
@@ -1439,15 +1490,28 @@ function wallAt(i,side){
 }
 function addDamage(c,d){ if(!real()||done(c)) return; const before=c.damage; c.damage=Math.min(1,c.damage+d);
   if(before<0.3 && c.damage>=0.3){ radio(c,"we have front wing damage – box for a new nose"); if(c.human) rumble(c,.8,.8,300); } }
+const CAR_BOX=[[23,10.5],[23,-10.5],[-17,10.5],[-17,-10.5]];   // footprint corners (units, car frame: x forward, y left): front wing to rear wing, wheel to wheel
 function walls(c){
-  const side=Math.sign(c.lat)||1, lim=wallAt(c.idx,side), ex=Math.abs(c.lat)-lim; if(ex<=0) return;
-  const nx=T.nx[c.idx]*side, ny=T.ny[c.idx]*side; c.x-=nx*ex; c.y-=ny*ex; c.lat=side*lim;
-  const vn=c.vx*nx+c.vy*ny;
-  if(vn>150 && session!=="demo") addDamage(c,Math.min(0.8,(vn-150)/350));
-  if(vn>0){ c.vx-=nx*vn*1.35; c.vy-=ny*vn*1.35; c.vx*=0.72; c.vy*=0.72;
-    { const fx=Math.cos(c.h), fy=Math.sin(c.h), along=Math.sign(fx*nx+fy*ny||1)*2.0, Jx=-nx*vn*1.35/U, Jy=-ny*vn*1.35/U;   // the end of the car that hits the wall swings round
-      c.r=c.r*0.5+0.5*(fx*along*Jy-fy*along*Jx)*VEH.mass/VEH.Iz; }
-    if(vn>70){ const m=clamp(vn/250,0.25,1); if(c.human){ rumble(c,m,m,220); beep(70,.18,"triangle",.09*m); } } }
+  if(!T.dent) resetDents();
+  const side=Math.sign(c.lat)||1, si=side>0?1:0, i=c.idx, nx=T.nx[i]*side, ny=T.ny[i]*side, tx=-ny, ty=nx;
+  const pitWall=inPitRange(i) && side===T.outSign, bt=pitWall?1:barrierTypes()[si][i], B=BARRIERS[bt];
+  const lim=wallAt(i,side)+(pitWall?0:T.dent[si][i]);
+  // the corner of the car that reaches furthest towards the barrier (the pit lane wall still uses the car's centre)
+  const fx=Math.cos(c.h), fy=Math.sin(c.h); let rx=0, ry=0, reach=0;
+  if(!pitWall) for(const [a,b] of CAR_BOX){ const ox=fx*a-fy*b, oy=fy*a+fx*b, l=ox*nx+oy*ny; if(l>reach){ reach=l; rx=ox; ry=oy; } }
+  const ex=Math.abs(c.lat)+reach-lim; if(ex<=0) return;
+  c.x-=nx*ex; c.y-=ny*ex; c.lat-=side*ex; c.wallT=raceTime;
+  // velocity of the contact point, split into into-the-barrier and along-the-barrier parts
+  const vpx=c.vx-c.r*ry, vpy=c.vy+c.r*rx, vn=vpx*nx+vpy*ny; if(vn<=0) return;
+  const m=VEH.mass+c.fuel, Iz=VEH.Iz, rxm=rx/U, rym=ry/U, crn=rxm*ny-rym*nx, crt=rxm*ty-rym*tx;
+  const Jn=(1+B.e)*(vn/U)/(1/m+crn*crn/Iz);                               // normal impulse (N·s)
+  const vt=vpx*tx+vpy*ty, Jt=Math.sign(vt)*Math.min(B.mu*Jn, Math.abs(vt/U)/(1/m+crt*crt/Iz));   // friction scrubs speed along the barrier
+  c.vx-=(Jn*nx+Jt*tx)/m*U; c.vy-=(Jn*ny+Jt*ty)/m*U; c.r-=(Jn*crn+Jt*crt)/Iz;
+  // soft barriers (tyres, TecPro) are pushed back by the hit and stay deformed, absorbing the impact
+  if(B.soft>0){ const dA=B.soft*Math.min(1,vn/260);
+    for(let o=-4;o<=4;o++){ const k=(i+o+T.N)%T.N, dd=Math.min(B.soft,dA*(1-Math.abs(o)/5)); if(dd>T.dent[si][k]+0.05){ T.dent[si][k]=dd; dentVisual(si,k); } } }
+  if(vn>150 && session!=="demo") addDamage(c,Math.min(0.8,(vn-150)/350*B.dmg));
+  if(vn>70){ const mg=clamp(vn/250,0.25,1); if(c.human){ rumble(c,mg,mg,220); beep(bt===3?55:70,.18,"triangle",.09*mg); } }
 }
 function raceControl(dt){
   if(state!=="race" || session==="demo") return;
@@ -1475,7 +1539,7 @@ function step(dt){
   raceControl(dt);
   computeFlags();
   for(const c of cars){
-    const inp=(c.human && !done(c) && state==="race") ? readInput(c.player,dt) : aiInput(c,dt);
+    const inp=(c.human && !done(c) && state==="race") ? brakeAssist(c,readInput(c.player,dt)) : aiInput(c,dt);
     c.input=inp; physics(c,inp,dt);
   }
   collide();
@@ -1534,6 +1598,7 @@ function updateHud(dt){
       else if(!c.onTrack) s=c.surfType==="gravel"?"In the gravel!":c.surfType==="tarmac"?"Off track – rejoin safely":"Off track!";
       else if(c.otm&&c.input.boost&&c.boost>1) s="Overtake Mode";
       else if(c.input.boost&&c.boost>1) s=real()?"Deploying battery":"Boost";
+      else if(c.baOn) s="Brake assist";
       else if(c.damage>=0.3) s="Front wing damage "+Math.round(c.damage*100)+"% – box for a new nose";
       else if(real() && wet>0.35 && !COMPOUNDS[c.compound].wetTyre) s="Track is wet – box for Intermediates ("+tyreKey(h.p)+" picks tyres)";
       else if(c.tow) s="Tow";

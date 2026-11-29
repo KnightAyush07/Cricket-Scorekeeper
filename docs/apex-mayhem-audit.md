@@ -296,3 +296,13 @@ sector timing and gaps; minimap; timing tower; team radio; Graphics High/Low.
   player since the player's last timing point (for example while stuck in gravel). The same function decides
   DRS eligibility, so a negative gap could wrongly count as "within 1 s". The gap is now measured at the next
   timing point in that case and is never negative (checked with three constructed cases).
+
+## 11. Pre-race intro and lights out
+
+- Races now open with an 11-second scene before the start lights (skip with A, B or Start on a controller, or
+  Enter, Space or Esc): a high shot over the whole grid with the circuit name, laps and number of cars; a low
+  tracking shot down the grid from pole to the back, naming each car's grid position, driver and team; then
+  a shot from behind the pole-sitter towards the start gantry. Then the five red lights come on one per second and
+  all go out (the on-screen panel now goes dark with "LIGHTS OUT" instead of turning green, as in real racing).
+- Qualifying skips the intro. The lights panel moved below the rear-view mirror so they no longer overlap.
+- Not included: a formation lap.

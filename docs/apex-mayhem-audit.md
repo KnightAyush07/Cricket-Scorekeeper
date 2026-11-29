@@ -239,3 +239,49 @@ sector timing and gaps; minimap; timing tower; team radio; Graphics High/Low.
 ### Known issues
 - Like brake assist, it follows the AI's speed plan; a human who takes a different line will find it a little
   early or late in places. It has not been tried by a human player yet.
+
+## 9. Per-part damage, debris and AI traffic fixes
+
+### What changed
+- **Damage depends on where the car is hit** (`damageAt`): nose hits damage the front wing (and the front
+  wheel on that side if the hit is off-centre), rear hits the rear wing, side hits the nearest wheel's
+  suspension and the floor. Severity grows from 50 km/h of speed into the barrier (70 km/h relative speed
+  between cars) and scales with the barrier type (tyres absorb most).
+- **Effects:** front wing up to −45% front downforce; rear wing up to −45% rear downforce, −10% drag and no
+  DRS above 30%; floor up to −15% total downforce; bent suspension up to −22% grip on that axle plus a pull
+  to that side; a puncture deflates the tyre over about 2.5 s (−30% axle grip per flat tyre, extra drag,
+  a strong pull). A suspension at 100% breaks: the wheel comes off and the car retires (yellow flag/VSC as
+  for breakdowns).
+- **Visuals:** the front wing drops and loses its endplates and then comes off; the rear wing hangs and
+  comes off; bent wheels show toe and camber; flat tyres sit low and squashed; a broken wheel comes off.
+  Broken parts fly off as debris (up to 160 pieces) that lies on the track; driving over debris can
+  puncture a tyre (1.5–3% per piece); marshals clear debris after 90 s. The HUD lists all damage and the
+  status line warns about the worst.
+- **Pit stops** fix the front wing (+3.5 s), the rear wing (+9 s) and punctures (new tyres). Bent suspension
+  and floor damage stay.
+- **Car footprint fix:** the barrier footprint used the car model's unscaled size; it now matches the
+  drawn car (the model is drawn at 0.75 scale), so cars no longer stop up to about 1 m short of a barrier.
+- **AI fixes found while testing damage:**
+  - Gaps to other cars were measured with race progress (laps included), so the AI ignored a lapped
+    car stopped in front of it; it now uses the distance along the track (`gapAlong`).
+  - Following a slower car now uses real braking distance and looks as far ahead as the car needs to stop;
+    a very slow or stopped car ahead is passed on the side with more room, even mid-corner.
+  - When off track, the AI waits for a car coming up fast behind before rejoining.
+  - In a big slide (rear slip over about 9°) the AI lifts the throttle completely.
+  - An AI car stopped off the track for 25 s retires ("Stuck in the gravel").
+  - The AI drives slower for its damage (`dmgGrip`) and pits for rear wing damage and punctures.
+
+### Measured (automated tests; no physical hardware)
+| Test | Result |
+|---|---|
+| AI lap at Spielberg with damage | None 1:15.3–1:15.7; front wing 80% 1:19.8; floor 60% 1:16.3; suspension FR 60% 1:19.6 (1.1% off); rear wing 80% 1:42.5 (1.7% off); flat rear tyre 1:39.7 (6.9% off) |
+| Hands-off pull at 200 km/h over 2 s | Flat rear-left 3.5°; bent front-right suspension 0.5° |
+| Barrier crashes (12 cases) | No part of the car past the barrier face; concrete and armco at 120–150 km/h break the front wing and bend suspension; tyre walls do the least damage |
+| 12-car races, all 8 circuits (after the AI fixes) | 0.9–4.8% off track; 1–6 damaging car contacts per race (up to 28 before the fixes); 1 car unfinished in 8 races; 1 retirement (stuck in the gravel) |
+| Solo AI laps, all 8 circuits | 3 laps everywhere, 0–1.1% off track |
+
+### Known issues
+- Disqualifications for not using two tyre compounds still happen when AI cars miss the pit entry
+  (0–4 cars per race in these runs).
+- Debris is only visual apart from punctures; it does not move cars.
+- Not tried by a human player yet; real-hardware frame rates still unmeasured.

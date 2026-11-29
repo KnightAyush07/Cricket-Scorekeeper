@@ -16,6 +16,8 @@ Two versions:
 
 The 3D version also has **weather** (Dry, Wet, Changing; Intermediate and Wet tyres; rain, spray and a drying track), **breakdowns with yellow flags and a Virtual Safety Car**, **front-wing damage** repaired at pit stops, **sector times** (purple/green/yellow) with gaps to the cars ahead and behind, a **rear-view mirror** in the on-car cameras, **braking boards**, tyre-squeal sound and **team radio** messages. Weather and incidents are lobby settings.
 
+The 3D version uses a **vehicle-dynamics model**: slip-angle tyres with weight transfer, tyre and brake temperatures, an 8-speed gearbox (Auto or Manual), ABS, traction and stability assists (Full / Medium / Off), DRS zones, kerbs and suspension, and fuel mass. See `docs/apex-mayhem-audit.md` for the details, test results and known issues.
+
 Both share the same rules, AI and controls described below.
 
 `public/apex-mayhem.html` is a standalone top-down open-wheel racing game for 1–4 players on one screen, with controller support (Gamepad API).

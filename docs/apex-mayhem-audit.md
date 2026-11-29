@@ -73,7 +73,7 @@ sector timing and gaps; minimap; timing tower; team radio; Graphics High/Low.
 | 2 | Vehicle dynamics: bicycle model with slip angles and yaw inertia, Pacejka-style tyre curve, weight transfer, load sensitivity, combined grip, engine/RPM/8-speed gearbox (auto and manual), brakes with temperature, fade, lock-up and ABS, assists, kerbs and suspension, aero with DRS zones and dirty air, fuel mass, tyre temperature and wear coupled to grip | Done (see section 5) |
 | 3 | Tyres and weather: tyre pressure, a drying racing line, light/heavy rain types | Next |
 | 4 | AI: driver attributes, defending, side-by-side racing, contextual mistakes, strategy (undercut and overcut) | Planned |
-| 5 | Tracks: elevation, kerb types, circuit-specific environments | Planned |
+| 5 | Tracks: elevation, kerb types, circuit-specific environments | Environments, barriers, run-off and crowds done (section 6); elevation and kerb types not started |
 | 6 | Race weekend: practice, formation lap, results and podium | Planned |
 | 7 | Pit crew animation, the wider damage model | Planned |
 | 8 | Car detail, cockpit, HUD and menu polish, audio | Planned |
@@ -138,3 +138,47 @@ sector timing and gaps; minimap; timing tower; team radio; Graphics High/Low.
   driver used for testing is crude; **no human has test-driven the new model yet**.
 - Measured on software rendering only; real-hardware frame rates are still unmeasured.
 - The top-down game does not have the new physics.
+
+## 6. Milestone 5 (part 1): circuit environments, barriers, run-off and crowds
+
+### What changed
+- **Run-off is now a real surface.** Each circuit has a run-off style, simplified from the real venue:
+  gravel traps at Monza, Silverstone, Spa, Budapest and Zandvoort; asphalt run-off at Spielberg,
+  São Paulo and Sakhir. It is placed on the outside of every corner (both sides for asphalt), and
+  `updateTrackPos` sets `c.surfType` (`track`, `pit`, `grass`, `gravel`, `tarmac`).
+  - Gravel: grip ×0.36 and a rolling drag that grows with speed (0.07 g when slow, up to 0.45 g from
+    about 145 km/h), so a fast car digs in and a slow car can crawl out. It also rumbles harder.
+  - Asphalt run-off: grip ×0.88 and normal rolling drag. It still counts as off track for track limits.
+- **Barriers follow the collision line** (`wallAt`) and change type by location: concrete walls
+  (red-and-white) by the pits and in tight sections, TecPro blocks outside fast corners, tyre walls with
+  a belt outside slow corners, two-rail armco on posts elsewhere, and catch-fence posts (High graphics).
+- **Crowds.** Grandstands with stepped seating (main straight opposite the pits with a roof; up to 7
+  stands, or 4 on Low, outside the big braking zones; open spectator banks at slow corners). They are
+  only placed where they do not reach another part of the circuit. Spectators are instanced (about
+  3,500–9,500 per circuit, half on Low) in team and other shirt colours; a vertex shader makes about a
+  quarter of them jump.
+- **Structures.** Two-storey pit building, team motorhomes, a race control tower, a sponsor bridge over
+  the longest straight away from the pits, and camera towers.
+- **Landscape by circuit.** Ground (grass, dry grass, desert sand, dunes), hill height and colour, and
+  tree type and count (pine, deciduous, palms, mixed); São Paulo also gets city buildings.
+
+### Measured (automated tests; no physical hardware)
+| Test | Result |
+|---|---|
+| Coasting 200→50 km/h, no barrier | Gravel 188 m, grass 308 m, asphalt run-off 345 m |
+| 0→60 km/h from standing, full throttle | Gravel 8.7 s, grass 4.0 s, asphalt run-off 1.8 s |
+| Solo AI laps (3 laps), all 8 circuits | 0–2.7% off track on 7 circuits; Monza varies 0–9% per run (same range as the build before this change, measured side by side) |
+| 12-car races, all 8 circuits | All cars finished; 1.4–3.8% off track (Milestone 2: 1.8–3.5%) |
+| Scene build time | 33–99 ms per circuit |
+| Triangles per view (software renderer count) | High about 450–480k (was about 160k), Low about 170–190k (was about 95k); draw calls about 280–300 (was about 215–230) |
+
+### Problem found and fixed during testing
+- With a fixed 0.32 g gravel drag, the AI car got stuck in a Silverstone gravel trap (1 lap in 400 s).
+  The speed-dependent drag fixed it (3 laps, 0% off track).
+
+### Known issues
+- Frame rate on real graphics cards is still unmeasured; the scene is heavier than before.
+- Monza: the AI sometimes leaves the track around 5.0–5.5 km and in some runs loses a lot of time
+  (also seen in the previous build).
+- The pit-entry problem from Milestone 2 remains (DSQs under the two-compound rule in some races).
+- The circuits are still flat; there is no elevation yet.

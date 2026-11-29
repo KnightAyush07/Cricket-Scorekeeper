@@ -315,6 +315,19 @@ const smooth = x => x*x*(3-2*x);
 function cr(p0,p1,p2,p3,t,t2,t3){ return 0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3); }
 
 // ---------- track building ----------
+// ---------- circuit environments ----------
+// Simplified from each circuit's real character: run-off style (gravel or asphalt), landscape and vegetation.
+const THEMES={
+  "Monza":            {ground:"grass", runoff:"gravel", trees:"deciduous", treeN:1400, hills:0.6, hillLow:0xb4c4cc, hillTop:0x6f8a72, urban:0},
+  "Silverstone":      {ground:"grass", runoff:"gravel", trees:"mixed",     treeN:600,  hills:0.3, hillLow:0xb9ccd8, hillTop:0x7c9480, urban:0},
+  "Spa-Francorchamps":{ground:"grass", runoff:"gravel", trees:"pine",      treeN:2600, hills:1.7, hillLow:0xa9bbc4, hillTop:0x3e6248, urban:0},
+  "Spielberg":        {ground:"grass", runoff:"tarmac", trees:"pine",      treeN:1000, hills:2.6, hillLow:0xc3d0d8, hillTop:0x667f6a, urban:0},
+  "Budapest":         {ground:"dry",   runoff:"gravel", trees:"deciduous", treeN:900,  hills:1.0, hillLow:0xc8cbbb, hillTop:0x8a9a68, urban:0},
+  "Zandvoort":        {ground:"dune",  runoff:"gravel", trees:"pine",      treeN:260,  hills:0.5, hillLow:0xdcd3b8, hillTop:0xb3a67d, urban:0},
+  "São Paulo":        {ground:"grass", runoff:"tarmac", trees:"deciduous", treeN:420,  hills:0.8, hillLow:0xbec6cc, hillTop:0x8f99a3, urban:1},
+  "Sakhir":           {ground:"sand",  runoff:"tarmac", trees:"palm",      treeN:140,  hills:0.35,hillLow:0xead8b2, hillTop:0xcfb27c, urban:0},
+};
+const themeOf=t=>THEMES[t.name]||THEMES["Silverstone"];
 function buildTrack(def){
   const cp = def.points.map(p=>[p[0]*TS,p[1]*TS]), n = cp.length, dense = cp.map(q=>q.slice());   // straight segments between surveyed points, smoothed below
   const pts=[dense[0].slice()]; let need=S;
@@ -380,7 +393,13 @@ function buildTrack(def){
     if(runs.length>1 && runs[0][0]===0 && runs[runs.length-1][1]===N-1){ const l=runs.pop(); runs[0]=[l[0]-N, runs[0][1]]; }
     runs.filter(([a,b])=>b-a>=330).sort((x,y)=>(y[1]-y[0])-(x[1]-x[0])).slice(0,3)
       .forEach(([a,b])=>{ for(let q=a+60;q<=b-30;q++) drsZone[(q+N)%N]=1; drsDet.push(((a-40)%N+N)%N); }); }
-  return {ra, rks, kerbMask, drsZone, drsDet, pitBefore:pb, pitAfter:pa, pitRamp:pr, boxA, boxB, boxC, name:def.name, country:def.country, km:def.km, pts, N, ang, nx, ny, k, rl, rk, vt, clear, pit, pitIn, outSign, len:N*S, bbox:[bx0,by0,bx1,by1]};
+  // run-off beside corners: [left, right] per sample: 0 grass, 1 gravel trap, 2 asphalt run-off
+  const th=THEMES[def.name]||{runoff:"gravel"}, rType=th.runoff==="tarmac"?2:1, runoff=[new Uint8Array(N),new Uint8Array(N)];
+  { let i=0; while(i<N){ if(k[i]>0.0015){ let j=i; while(j+1<N&&k[j+1]>0.0015) j++;
+      const mid=(i+j)>>1, ks=wrapA(ang[(mid+4)%N]-ang[(mid-4+N)%N]), out=ks>0?0:1;   // right-hander: the outside is on the left
+      for(let q=i-12;q<=j+30;q++){ const qq=(q+N)%N; if(qq>=pitIn-25||qq<=pa+25) continue; runoff[out][qq]=rType; if(rType===2) runoff[1-out][qq]=2; }
+      i=j+1; } else i++; } }
+  return {runoff, ra, rks, kerbMask, drsZone, drsDet, pitBefore:pb, pitAfter:pa, pitRamp:pr, boxA, boxB, boxC, name:def.name, country:def.country, km:def.km, pts, N, ang, nx, ny, k, rl, rk, vt, clear, pit, pitIn, outSign, len:N*S, bbox:[bx0,by0,bx1,by1]};
 }
 const TRACKS = TRACK_DEFS.map(buildTrack);
 
@@ -485,19 +504,73 @@ function boxAt(w,h,d,mat,x,y,z,rot){ const m=new THREE.Mesh(new THREE.BoxGeometr
 function polyNormals(pts){ const n=pts.length, nx=new Float32Array(n), ny=new Float32Array(n);
   for(let i=0;i<n;i++){ const a=pts[Math.max(0,i-1)], b=pts[Math.min(n-1,i+1)], an=Math.atan2(b[1]-a[1],b[0]-a[0]); nx[i]=-Math.sin(an); ny[i]=Math.cos(an); } return {nx,ny}; }
 
+const sIdx=k=>((k%T.N)+T.N)%T.N;
+function runsWhere(pred){ const out=[]; let i=0; while(i<T.N){ if(pred(i)){ let j=i; while(j+1<T.N&&pred(j+1)) j++; out.push([i,j]); i=j+1; } else i++; } return out; }
+function hstrip(a,b,side,offA,offB,y,mat,uvs){ // flat strip on one side of the track between two offsets (numbers or functions of the sample)
+  const P=T.pts,pos=[],uv=[],idx=[]; let d=0,n=0;
+  for(let k=a;k<=b;k++){ const i=sIdx(k), oa=typeof offA==="function"?offA(i):offA, ob=typeof offB==="function"?offB(i):offB;
+    pos.push(P[i][0]+T.nx[i]*oa*side,y,P[i][1]+T.ny[i]*oa*side, P[i][0]+T.nx[i]*ob*side,y,P[i][1]+T.ny[i]*ob*side); uv.push(0,d/(uvs||40),1,d/(uvs||40)); d+=S;
+    if(n>0){ const v=(n-1)*2; idx.push(v,v+2,v+1,v+1,v+2,v+3); } n++; }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
+  mat.side=THREE.DoubleSide; const m=new THREE.Mesh(g,mat); m.receiveShadow=true; trackGroup.add(m); return m; }
+function vstrip(a,b,side,off,y0,y1,mat,uvs){ // upright strip (walls, rails, belts) following the track at an offset
+  const P=T.pts,pos=[],uv=[],idx=[]; let d=0,n=0;
+  for(let k=a;k<=b;k++){ const i=sIdx(k), o=typeof off==="function"?off(i):off, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side;
+    pos.push(x,y0,z, x,y1,z); uv.push(d/(uvs||40),0, d/(uvs||40),1); d+=S; if(n>0){ const v=(n-1)*2; idx.push(v,v+2,v+1,v+1,v+2,v+3); } n++; }
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
+  mat.side=THREE.DoubleSide; const m=new THREE.Mesh(g,mat); trackGroup.add(m); return m; }
+function instanced(geo,mat,list,shadow){ // list of [x,y,z,rotY,sx,sy,sz]
+  if(!list.length) return null; const m=new THREE.InstancedMesh(geo,mat,list.length), q=new THREE.Object3D();
+  list.forEach((e,k)=>{ q.position.set(e[0],e[1],e[2]); q.rotation.set(0,e[3]||0,0); q.scale.set(e[4]||1,e[5]||1,e[6]||1); q.updateMatrix(); m.setMatrixAt(k,q.matrix); });
+  m.castShadow=!!shadow; m.receiveShadow=true; trackGroup.add(m); return m; }
+// spectators: one instanced body and head per person; a small shader makes some of them jump and wave
+let crowdMats=[];
+function crowdMat(){ const m=new THREE.MeshLambertMaterial({color:0xffffff});
+  m.onBeforeCompile=sh=>{ sh.uniforms.uTime={value:0}; m.userData.shader=sh;
+    sh.vertexShader="uniform float uTime;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\n#ifdef USE_INSTANCING\n vec3 ip=vec3(instanceMatrix[3][0],0.0,instanceMatrix[3][2]); float hs=fract(sin(dot(ip.xz,vec2(12.9898,78.233)))*43758.5453);\n transformed.y+=step(0.72,hs)*max(0.0,sin(uTime*(3.5+hs*4.0)+hs*60.0))*1.8;\n#endif"); };
+  crowdMats.push(m); return m; }
+function addStand(a,b,side,base,rows,roof,seatCol,crowd,standing){
+  for(let k=a;k<=b;k+=3){ const i=sIdx(k); if(T.clear[i]<base+rows*7+90) return false; }   // never into another part of the circuit
+  const concrete=lam(standing?0x5d7f4f:0xb9bcc0), seat=lam(seatCol), top=rows*5;
+  for(let r=0;r<rows;r++){ const o0=base+r*7, y=(r+1)*5; vstrip(a,b,side,o0,y-5,y,concrete,40); hstrip(a,b,side,o0,o0+7,y,standing?concrete:seat,40); }
+  vstrip(a,b,side,base+rows*7,0,top+(roof?22:4),lam(0x6f757b),40);
+  if(roof){ hstrip(a,b,side,base-6,base+rows*7+4,top+22,lam(0x2c3237),40);
+    for(let k=a;k<=b;k+=10){ const i=sIdx(k), o=base+rows*7+1; boxAt(1.6,top+22,1.6,lam(0x3a4046),T.pts[i][0]+T.nx[i]*o*side,(top+22)/2,T.pts[i][1]+T.ny[i]*o*side,-T.ang[i]); } }
+  const keep=hi()?0.9:0.45;
+  for(let k=a;k<=b;k++){ const i=sIdx(k), tx=Math.cos(T.ang[i]), tz=Math.sin(T.ang[i]);
+    for(let r=0;r<rows;r++){ const o=base+r*7+3.5, y=(r+1)*5;
+      for(let q=0;q<2;q++){ if(Math.random()>keep) continue; const al=(q-0.5)*3.6+(Math.random()-0.5)*0.9;
+        crowd.push([T.pts[i][0]+T.nx[i]*o*side+tx*al, y+(standing?0.6:0), T.pts[i][1]+T.ny[i]*o*side+tz*al, -T.ang[i]]); } } }
+  return true; }
+const envTex={};
+function groundTex(kind){ if(envTex[kind]) return envTex[kind];
+  const pal={grass:["#2f6a33","#2b6230","rgba(60,120,60,.25)","rgba(20,60,25,.25)"], dry:["#6f7a3c","#66713a","rgba(150,140,70,.3)","rgba(70,80,40,.3)"],
+             sand:["#cdb27f","#c8ab76","rgba(230,210,160,.35)","rgba(160,130,80,.35)"], dune:["#b9aa78","#a9a06c","rgba(110,140,70,.35)","rgba(220,205,160,.3)"]}[kind];
+  envTex[kind]=canvasTex(256,256,(g,w,h)=>{ g.fillStyle=pal[0]; g.fillRect(0,0,w,h); g.fillStyle=pal[1]; g.fillRect(0,0,w,h/2);
+    for(let i=0;i<3200;i++){ g.fillStyle=Math.random()<.5?pal[2]:pal[3]; g.fillRect(Math.random()*w,Math.random()*h,1,2); } },40,40);
+  return envTex[kind]; }
+const gravelTex=canvasTex(128,128,(g,w,h)=>{ g.fillStyle="#cbb48b"; g.fillRect(0,0,w,h); for(let i=0;i<5000;i++){ const v=150+Math.random()*80|0; g.fillStyle="rgba("+v+","+(v-18)+","+(v-50)+",.8)"; g.fillRect(Math.random()*w,Math.random()*h,1.5,1.5); } });
+const runoffTex=canvasTex(128,128,(g,w,h)=>{ g.fillStyle="#4a4f55"; g.fillRect(0,0,w,h); g.fillStyle="#2f5fb3"; for(let x=0;x<w;x+=32) g.fillRect(x,0,14,h); for(let i=0;i<1500;i++){ g.fillStyle="rgba(0,0,0,.15)"; g.fillRect(Math.random()*w,Math.random()*h,1,1); } });
+const wallTex=canvasTex(128,32,(g,w,h)=>{ g.fillStyle="#e9eaec"; g.fillRect(0,0,w,h); g.fillStyle="#c62828"; g.fillRect(0,0,w,6); g.fillStyle="rgba(0,0,0,.08)"; for(let x=0;x<w;x+=32) g.fillRect(x,6,1,h); });
+const beltTex=canvasTex(128,32,(g,w,h)=>{ g.fillStyle="#15181b"; g.fillRect(0,0,w,h); g.fillStyle="#1f6fd6"; g.fillRect(0,4,w,9); g.fillStyle="#f4f4f4"; g.fillRect(0,19,w,9); });
+const windowTex=canvasTex(64,128,(g,w,h)=>{ g.fillStyle="#7c858d"; g.fillRect(0,0,w,h); for(let y=6;y<h;y+=10) for(let x=4;x<w;x+=10){ g.fillStyle=Math.random()<.25?"#d9c98f":"#2b3a48"; g.fillRect(x,y,6,6); } });
 function buildScene(){
   if(trackGroup){ scene.remove(trackGroup); trackGroup.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
   trackGroup=new THREE.Group(); builtFor=T; const N=T.N, P=T.pts;
   // ground
-  const ground=new THREE.Mesh(new THREE.PlaneGeometry(W+6000,H+6000), new THREE.MeshLambertMaterial({map:grassTex}));
+  const th=themeOf(T); crowdMats=[];
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(W+6000,H+6000), new THREE.MeshLambertMaterial({map:groundTex(th.ground)}));
   ground.rotation.x=-Math.PI/2; ground.position.set(W/2,0,H/2); ground.receiveShadow=true; trackGroup.add(ground);
   // run-off, asphalt, lines, kerbs
-  ribbon(P,T.nx,T.ny,0,N-1,-HW-46,HW+46,0.12,lam(0x3d7d43),true);
+  ribbon(P,T.nx,T.ny,0,N-1,-HW-46,HW+46,0.12,lam({grass:0x3d7d43,dry:0x7d8a45,sand:0xd3bb8c,dune:0xa9a06c}[th.ground]),true);
   ribbon(P,T.nx,T.ny,0,N-1,-HW,HW,0.25,asphaltMat,true,70);
   const white=lam(0xeef0f2);
   ribbon(P,T.nx,T.ny,0,N-1,-8,8,0.28,new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.13,depthWrite:false}),true);   // rubbered-in racing line
   ribbon(P,T.nx,T.ny,0,N-1,-HW,-HW+1.6,0.32,white,true); ribbon(P,T.nx,T.ny,0,N-1,HW-1.6,HW,0.32,white,true);
   let i=0; while(i<N){ if(T.k[i]>0.0018){ let j=i; while(j+1<N && T.k[j+1]>0.0018) j++; kerb(i-3,j+3,HW-0.5,HW+7); kerb(i-3,j+3,-HW-7,-HW+0.5); i=j+1; } else i++; }
+  { const gM=new THREE.MeshLambertMaterial({map:gravelTex}), tM=new THREE.MeshLambertMaterial({map:runoffTex});
+    for(const si of [0,1]) for(const ty of [1,2]) for(const [a,b] of runsWhere(i=>T.runoff[si][i]===ty))
+      hstrip(a,b,si?1:-1,HW+7,i=>Math.max(HW+12,Math.min(HW+75,wallAt(i,si?1:-1)-2)),0.2,ty===1?gM:tM,ty===1?30:60); }
   // pit lane
   const pn=polyNormals(T.pit), pit=T.pit, PL=pit.length;
   ribbon(pit,pn.nx,pn.ny,0,PL-1,-PHW,PHW,0.25,asphaltMat,false,70);
@@ -511,11 +584,9 @@ function buildScene(){
     const x=p[0]+T.nx[mi]*off, z=p[1]+T.ny[mi]*off;
     boxAt(S*5.8,18,26,garageM,x,9,z,-T.ang[mi]);
     boxAt(S*5.8,2,30,roofM,x,19,z,-T.ang[mi]);
+    boxAt(S*5.8,12,24,std(0x22394f,0.2,0.6),x,26,z,-T.ang[mi]); boxAt(S*5.8,2,30,roofM,x,33,z,-T.ang[mi]);   // upper floor: hospitality and team offices
+    { const o2=os*(PIT_OFF+PHW+70); if(T.clear[mi]>PIT_OFF+PHW+140){ boxAt(S*4.4,22,18,lam(new THREE.Color(TEAMS[ti%TEAMS.length].color).getHex()),p[0]+T.nx[mi]*o2,11,p[1]+T.ny[mi]*o2,-T.ang[mi]); } }
     const door=boxAt(S*4.6,11,1,lam(new THREE.Color(TEAMS[ti%TEAMS.length].color).getHex()),p[0]+T.nx[mi]*(off-os*13.2),6,p[1]+T.ny[mi]*(off-os*13.2),-T.ang[mi]); ti++; }
-  const standM=new THREE.MeshLambertMaterial({map:crowdTex}), standBase=lam(0x8d969e);
-  for(let k=-T.pitBefore;k<=T.pitAfter+10;k+=22){ const mi=(k+N)%N, p=P[mi];
-    for(let tier=0;tier<4;tier++){ const off=-os*(HW+58+tier*10); boxAt(S*20,6+tier*6,10,tier===3?standBase:standM,p[0]+T.nx[mi]*off,(6+tier*6)/2,p[1]+T.ny[mi]*off,-T.ang[mi]); }
-    const off=-os*(HW+66); boxAt(S*20,2,48,roofM,p[0]+T.nx[mi]*off,36,p[1]+T.ny[mi]*off,-T.ang[mi]); }
   // start line, grid boxes, gantry with five lights
   const sl=new THREE.Mesh(new THREE.PlaneGeometry(10,2*HW), new THREE.MeshLambertMaterial({map:chequerTex}));
   chequerTex.repeat.set(1,8); sl.rotation.x=-Math.PI/2; sl.rotation.z=-T.ang[0]; sl.position.set(P[0][0],0.38,P[0][1]); trackGroup.add(sl);
@@ -527,14 +598,24 @@ function buildScene(){
   gantryLights=[];
   for(let l=0;l<5;l++){ const off=(l-2)*8; const m=new THREE.Mesh(new THREE.SphereGeometry(2.2,12,10), new THREE.MeshBasicMaterial({color:0x221111}));
     m.position.set(gp[0]+T.nx[gi]*off - Math.cos(ga)*2.4, 40, gp[1]+T.ny[gi]*off - Math.sin(ga)*2.4); trackGroup.add(m); gantryLights.push(m); }
-  // barriers: armco on posts, following the same line the cars collide with
-  const armM=new THREE.MeshLambertMaterial({color:0xc9cfd4, side:THREE.DoubleSide}), baseM=new THREE.MeshLambertMaterial({color:0x8a9196, side:THREE.DoubleSide});
-  for(const side of [-1,1]){ const pos=[], idx=[];
-    for(let k=0;k<=N;k++){ const i=k%N, o=wallAt(i,side)+2, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side; pos.push(x,0,z, x,4.5,z); if(k<N){ const v=k*2; idx.push(v,v+2,v+1, v+1,v+2,v+3); } }
-    const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals();
-    trackGroup.add(new THREE.Mesh(g,armM));
-    const pos2=[]; for(let k=0;k<=N;k++){ const i=k%N, o=wallAt(i,side)+2.4, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side; pos2.push(x,0,z, x,1.6,z); }
-    const g2=new THREE.BufferGeometry(); g2.setAttribute("position",new THREE.Float32BufferAttribute(pos2,3)); g2.setIndex(idx); g2.computeVertexNormals(); trackGroup.add(new THREE.Mesh(g2,baseM)); }
+  // barriers along the line the cars collide with: concrete walls by the pits and in tight sections, TecPro blocks
+  // outside fast corners, tyre walls outside slow corners, armco (two rails on posts) everywhere else
+  const railM=std(0xd5dadf,0.35,0.75), wallM2=new THREE.MeshLambertMaterial({map:wallTex}), beltM=new THREE.MeshLambertMaterial({map:beltTex});
+  const posts=[], tec=[[],[],[]], tyres=[], fencePosts=[];
+  for(const si of [0,1]){ const side=si?1:-1, type=new Uint8Array(N);   // 0 armco, 1 concrete, 2 TecPro, 3 tyre wall
+    for(let i=0;i<N;i++){ const w=wallAt(i,side), ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S), outside=Math.sign(ks)===-side;
+      type[i]=(inPitRange(i)||w<=HW+36)?1:(outside&&Math.abs(ks)>0.0011?(T.vt[i]<VMAX*0.45?3:T.vt[i]<VMAX*0.95?2:0):0); }
+    for(const [a,b] of runsWhere(i=>type[i]===0)){ vstrip(a,b,side,i=>wallAt(i,side)+2,1.6,3.0,railM,30); vstrip(a,b,side,i=>wallAt(i,side)+2,3.4,4.8,railM,30);
+      for(let k=a;k<=b;k+=2){ const o=wallAt(k,side)+2.6; posts.push([P[k][0]+T.nx[k]*o*side,2.6,P[k][1]+T.ny[k]*o*side,-T.ang[k]]); } }
+    for(const [a,b] of runsWhere(i=>type[i]===1)) vstrip(a,b,side,i=>wallAt(i,side)+1,0,6.5,wallM2,25);
+    for(const [a,b] of runsWhere(i=>type[i]===2)) for(let k=a;k<=b;k+=2){ const o=wallAt(k,side)+2.6; tec[(k>>1)%3].push([P[k][0]+T.nx[k]*o*side,3.2,P[k][1]+T.ny[k]*o*side,-T.ang[k]]); }
+    for(const [a,b] of runsWhere(i=>type[i]===3)){ vstrip(a,b,side,i=>wallAt(i,side)+0.05,0,5.2,beltM,25);
+      for(let k=a;k<=b;k+=1){ const o=wallAt(k,side)+2.6; tyres.push([P[k][0]+T.nx[k]*o*side,2.2,P[k][1]+T.ny[k]*o*side,0]); tyres.push([P[k][0]+T.nx[k]*o*side,5,P[k][1]+T.ny[k]*o*side,0]); } }
+    for(let k=0;k<N;k+=6){ const o=wallAt(k,side)+2.4; fencePosts.push([P[k][0]+T.nx[k]*o*side,7.5,P[k][1]+T.ny[k]*o*side,-T.ang[k]]); } }
+  instanced(new THREE.BoxGeometry(0.7,5.2,0.7),lam(0x5f666d),posts);
+  const tecG=new THREE.BoxGeometry(8.4,6.4,5.2); [0xd32f2f,0x1f5fbf,0xf2f2f2].forEach((col,k)=>instanced(tecG,lam(col),tec[k],true));
+  instanced(new THREE.CylinderGeometry(2.3,2.3,2.8,10),lam(0x18191b),tyres);
+  if(hi()) instanced(new THREE.BoxGeometry(0.6,15,0.6),lam(0x4a5056),fencePosts);
   // braking boards: 150 / 100 / 50 m before the big stops, on the outside
   const boardG=new THREE.BoxGeometry(0.6,9,6.5), postG=new THREE.BoxGeometry(0.5,4,0.5); let skipTo=-1;
   for(let i=0;i<N;i++){ if(i<skipTo) continue; if(!(T.vt[i]>=VMAX*0.97 && T.vt[(i+1)%N]<T.vt[i]-0.5)) continue;
@@ -553,11 +634,6 @@ function buildScene(){
     for(const side of [-1,1]){ const pos=[], uv=[], idx=[]; let d=0;
       for(let k=0;k<=N;k++){ const i=k%N, o=wallAt(i,side)+2.2, x=P[i][0]+T.nx[i]*o*side, z=P[i][1]+T.ny[i]*o*side; pos.push(x,4.5,z, x,13,z); uv.push(d/6,0, d/6,1.4); d+=S; if(k<N){ const v=k*2; idx.push(v,v+2,v+1, v+1,v+2,v+3); } }
       const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); trackGroup.add(new THREE.Mesh(g,fenceM)); }
-    // tyre walls on the outside of corners
-    const spotsT=[]; for(let i=0;i<N;i+=2){ const ks=wrapA(T.ang[(i+4)%N]-T.ang[(i-4+N)%N])/(8*S); if(Math.abs(ks)<0.0018||i>=T.pitIn-20||i<=T.pitAfter+20) continue;
-      const side=-(Math.sign(ks)), o=wallAt(i,side)-2.6; spotsT.push([P[i][0]+T.nx[i]*o*side, P[i][1]+T.ny[i]*o*side]); }
-    const tyreM=new THREE.InstancedMesh(new THREE.CylinderGeometry(2.3,2.3,4.4,10),lam(0x18191b),spotsT.length*2), tm=new THREE.Matrix4();
-    spotsT.forEach(([x,z],k)=>{ tm.makeTranslation(x,2.2,z); tyreM.setMatrixAt(k*2,tm); tm.makeTranslation(x,5,z); tyreM.setMatrixAt(k*2+1,tm); }); trackGroup.add(tyreM);
     // sponsor boards (fictional brands) along the straights, facing the track
     const brands=[["TURBO TEA","#ff7a2f","#111"],["NOODLE FUEL","#f72585","#fff"],["GRANDMA'S GRIP","#8ac926","#111"],["TOFU TELECOM","#efe7d2","#2a9d8f"],["WOBBLY WATCHES","#3a86ff","#fff"],["BANANA BANK","#ffd60a","#111"],["CHAOS COLA","#9b5de5","#fff"],["RUSTY SPANNER TOOLS","#b9c4cc","#c1272d"]];
     const brandMats=brands.map(([t,bg,fg])=>new THREE.MeshBasicMaterial({map:canvasTex(512,52,(g,w,h)=>{ g.fillStyle=bg; g.fillRect(0,0,w,h); g.fillStyle=fg; g.font="bold 34px sans-serif"; g.textAlign="center"; g.textBaseline="middle"; g.fillText(t,w/2,h/2+1); })}));
@@ -569,16 +645,52 @@ function buildScene(){
     const postMat=lam(0xff8a1f); for(let i=150;i<N;i+=420){ if(i>=T.pitIn-30||i<=T.pitAfter+30) continue; const side=(i/420|0)%2?1:-1, o=wallAt(i,side)+12;
       boxAt(7,7,7,postMat,P[i][0]+T.nx[i]*o*side,3.5,P[i][1]+T.ny[i]*o*side,-T.ang[i]); }
   }
-  // trees, kept well away from the track
-  const trunkG=new THREE.CylinderGeometry(2,2.6,12,6), crownG=new THREE.ConeGeometry(14,38,7);
-  const spots=[]; let tries=0;
-  while(spots.length<(hi()?1100:400) && tries<16000){ tries++; const x=-600+Math.random()*(W+1200), z=-600+Math.random()*(H+1200);
-    let ok=true; for(let k=0;k<N;k+=3){ const dx=P[k][0]-x, dz=P[k][1]-z; if(dx*dx+dz*dz<(HW+120)**2){ ok=false; break; } }
-    if(ok) for(const q of pit){ const dx=q[0]-x, dz=q[1]-z; if(dx*dx+dz*dz<160*160){ ok=false; break; } }
-    if(ok) spots.push([x,z,0.7+Math.random()*0.7]); }
-  const trunks=new THREE.InstancedMesh(trunkG,lam(0x5a4030),spots.length), crowns=new THREE.InstancedMesh(crownG,lam(0x24572a),spots.length), mtx=new THREE.Matrix4();
-  spots.forEach(([x,z,s],k)=>{ mtx.makeScale(s,s,s).setPosition(x,6*s,z); trunks.setMatrixAt(k,mtx); mtx.makeScale(s,s,s).setPosition(x,(12+19)*s,z); crowns.setMatrixAt(k,mtx); });
-  crowns.castShadow=trunks.castShadow=true; trackGroup.add(trunks); trackGroup.add(crowns);
+  // grandstands: the main straight opposite the pits, the outside of the big braking zones, spectator banks at slow corners
+  const crowd=[], seatCols=[0xc62828,0x1f5fbf,0xf2a900,0x2e7d32,0x6a1b9a,0xe0e0e0];
+  { const a=N-T.pitBefore, b=N+T.pitAfter+10; let base=0; for(let k=a;k<=b;k+=4) base=Math.max(base,wallAt(sIdx(k),-os)); addStand(a,b,-os,base+12,9,true,0xc62828,crowd,false); }
+  { let skip=-1, made=0; for(let i=0;i<N && made<(hi()?7:4);i++){ if(i<skip) continue; if(!(T.vt[i]>=VMAX*0.9 && T.vt[(i+1)%N]<T.vt[i]-0.5)) continue;
+      let ap=i, mv=1e9; for(let k=0;k<160;k++){ const j=(i+k)%N; if(T.vt[j]<mv){ mv=T.vt[j]; ap=j; } }
+      skip=i+260; if(mv>VMAX*0.7 || inPitRange(ap)) continue;
+      const ks=wrapA(T.ang[(ap+4)%N]-T.ang[(ap-4+N)%N]), out=-(Math.sign(ks)||1), a=ap-45, b=ap+20;
+      let base=0; for(let k=a;k<=b;k+=3) base=Math.max(base,wallAt(sIdx(k),out));
+      const slow=mv<VMAX*0.35; if(addStand(a,b,out,base+(slow?10:14),slow?5:7,!slow&&made%2===0,seatCols[made%seatCols.length],crowd,slow)) made++; } }
+  if(crowd.length){ const shirts=[...TEAMS.map(t=>t.color),"#ffffff","#222222","#d32f2f","#1565c0","#fbc02d","#9e9e9e"].map(c=>new THREE.Color(c)), skins=[0xf1c27d,0xe0ac69,0xc68642,0x8d5524,0xffdbac].map(c=>new THREE.Color(c));
+    const bodies=new THREE.InstancedMesh(new THREE.BoxGeometry(2.1,4.4,1.7),crowdMat(),crowd.length), q=new THREE.Object3D();
+    const heads=hi()?new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.1,0),crowdMat(),crowd.length):null;
+    crowd.forEach((e,k)=>{ q.position.set(e[0],e[1]+2.2,e[2]); q.rotation.set(0,e[3],0); q.updateMatrix(); bodies.setMatrixAt(k,q.matrix); bodies.setColorAt(k,shirts[(Math.random()*shirts.length)|0]);
+      if(heads){ q.position.y=e[1]+5.5; q.updateMatrix(); heads.setMatrixAt(k,q.matrix); heads.setColorAt(k,skins[(Math.random()*skins.length)|0]); } });
+    trackGroup.add(bodies); if(heads) trackGroup.add(heads); }
+  // sponsor bridge over the longest straight away from the pits
+  { let best=null; for(const [a,b] of runsWhere(i=>T.vt[i]>=VMAX*0.99&&!inPitRange(i))) if(b-a>150 && (!best||b-a>best[1]-best[0])) best=[a,b];
+    if(best){ const c=(best[0]+best[1])>>1, wl=wallAt(c,-1)+6, wr=wallAt(c,1)+6, mid=(wr-wl)/2, cx=P[c][0]+T.nx[c]*mid, cz=P[c][1]+T.ny[c]*mid;
+      const bm=new THREE.MeshLambertMaterial({map:canvasTex(512,64,(g,w,h)=>{ g.fillStyle="#0d47a1"; g.fillRect(0,0,w,h); g.fillStyle="#ffffff"; g.font="bold 40px sans-serif"; g.textAlign="center"; g.textBaseline="middle"; g.fillText("APEX MAYHEM WORLD SERIES",w/2,h/2+2); })});
+      for(const [sd,o] of [[-1,wl],[1,wr]]) boxAt(5,34,5,lam(0x5f666d),P[c][0]+T.nx[c]*o*sd,17,P[c][1]+T.ny[c]*o*sd,-T.ang[c]);
+      boxAt(5,9,wl+wr+6,bm,cx,37,cz,-T.ang[c]); } }
+  // race control tower by the start line
+  { const i=sIdx(-12), o=os*(PIT_OFF+PHW+48); if(T.clear[i]>PIT_OFF+PHW+120){ const x=P[i][0]+T.nx[i]*o, z=P[i][1]+T.ny[i]*o;
+      boxAt(30,60,30,lam(0xd7dade),x,30,z,-T.ang[i]); boxAt(34,14,34,std(0x1d3346,0.15,0.6),x,67,z,-T.ang[i]); boxAt(38,2,38,lam(0x2c3237),x,75,z,-T.ang[i]); } }
+  // camera towers and marshal posts dotted round the lap
+  { const towers=[]; for(let i=90;i<N;i+=300){ if(inPitRange(i)) continue; const sd=(i/300|0)%2?1:-1, o=wallAt(i,sd)+20; towers.push([P[i][0]+T.nx[i]*o*sd,12,P[i][1]+T.ny[i]*o*sd,-T.ang[i]]); }
+    instanced(new THREE.BoxGeometry(6,24,6),lam(0x7a8188),towers,true); instanced(new THREE.BoxGeometry(8,3,8),lam(0x2c3237),towers.map(t=>[t[0],25.5,t[2],t[3]])); }
+  // landscape: hills by theme, ground cover, trees (and a town for São Paulo), kept clear of the circuit and stands
+  { const hl=skyGroup.userData.hills, ca=hl.geometry.attributes.color, lo=new THREE.Color(th.hillLow), tp=new THREE.Color(th.hillTop);
+    for(let k=0;k<ca.count;k++){ const c=k%2?tp:lo; ca.setXYZ(k,c.r,c.g,c.b); } ca.needsUpdate=true; hl.scale.y=th.hills; }
+  const cell=50, gx0=-800, gz0=-800, gw=Math.ceil((W+1600)/cell), gh=Math.ceil((H+1600)/cell), occ=new Uint8Array(gw*gh);
+  const mark=(x,z,r)=>{ const c0=Math.floor((x-r-gx0)/cell), c1=Math.floor((x+r-gx0)/cell), r0=Math.floor((z-r-gz0)/cell), r1=Math.floor((z+r-gz0)/cell);
+    for(let cz=Math.max(0,r0);cz<=Math.min(gh-1,r1);cz++) for(let cx=Math.max(0,c0);cx<=Math.min(gw-1,c1);cx++) occ[cz*gw+cx]=1; };
+  for(let k=0;k<N;k+=2) mark(P[k][0],P[k][1],230); for(const q of pit) mark(q[0],q[1],260);
+  const free=(x,z)=>{ const cx=Math.floor((x-gx0)/cell), cz=Math.floor((z-gz0)/cell); return cx>=0&&cz>=0&&cx<gw&&cz<gh&&!occ[cz*gw+cx]; };
+  const nTrees=Math.round(th.treeN*(hi()?1:0.4)), want={pine:[],deci:[],palm:[]}; let tries=0;
+  while(want.pine.length+want.deci.length+want.palm.length<nTrees && tries<nTrees*8){ tries++; const x=gx0+Math.random()*(W+1600), z=gz0+Math.random()*(H+1600); if(!free(x,z)) continue;
+    const sc=0.7+Math.random()*0.7, kind=th.trees==="mixed"?(Math.random()<0.5?"pine":"deci"):th.trees==="deciduous"?"deci":th.trees;
+    want[kind].push([x,z,sc]); mark(x,z,8); }
+  const trunkM=lam(0x5a4030);
+  instanced(new THREE.CylinderGeometry(2,2.6,12,6),trunkM,want.pine.map(([x,z,s])=>[x,6*s,z,0,s,s,s]),true); instanced(new THREE.ConeGeometry(14,38,7),lam(0x24572a),want.pine.map(([x,z,s])=>[x,31*s,z,0,s,s,s]),true);
+  instanced(new THREE.CylinderGeometry(2,2.8,14,6),trunkM,want.deci.map(([x,z,s])=>[x,7*s,z,0,s,s,s]),true); instanced(new THREE.IcosahedronGeometry(14,0),lam(0x3d7a35),want.deci.map(([x,z,s])=>[x,24*s,z,Math.random()*3,s,s*0.85,s]),true);
+  instanced(new THREE.CylinderGeometry(0.9,1.4,28,6),lam(0x8a6a45),want.palm.map(([x,z,s])=>[x,14*s,z,0,s,s,s]),true); instanced(new THREE.ConeGeometry(12,6,7),lam(0x4f8a3a),want.palm.map(([x,z,s])=>[x,29*s,z,Math.random()*3,s,s,s]),true);
+  if(th.urban){ const blds=[]; let t2=0; while(blds.length<(hi()?240:120) && t2<4000){ t2++; const x=gx0+Math.random()*(W+1600), z=gz0+Math.random()*(H+1600); if(!free(x,z)) continue;
+      const w=40+Math.random()*80, d=40+Math.random()*80, h=40+Math.random()*(Math.random()<0.2?320:140); blds.push([x,h/2,z,Math.random()*3,w,h,d]); mark(x,z,Math.max(w,d)); }
+    instanced(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({map:windowTex}),blds,true); }
   scene.add(trackGroup);
   for(const [c,m] of carMeshes){ scene.remove(m); } carMeshes.clear();
   buildMinimap();
@@ -703,6 +815,7 @@ function placeTv(cam,dt,aspect){
 function render(dt){
   if(!renderer) return;
   syncCars(dt); weatherVisuals(dt);
+  { const tt=performance.now()/1000; for(const m of crowdMats) if(m.userData.shader) m.userData.shader.uniforms.uTime.value=tt; }
   const lit=state==="countdown"?Math.min(5,Math.floor(cdTime)):0;
   gantryLights.forEach((m,i)=>m.material.color.setHex(i<lit?0xff2a1a:0x221111));
   renderer.setScissorTest(true);
@@ -1034,6 +1147,7 @@ function updateTrackPos(c){
   c.dPit=999; c.pitJ=-1;
   if(inPitRange(best)){ const pit=T.pit; for(let j=0;j<pit.length;j++){ const d=Math.hypot(pit[j][0]-c.x, pit[j][1]-c.y); if(d<c.dPit){c.dPit=d;c.pitJ=j;} } }
   c.inPitLane=c.dPit<=PHW+3;
+  c.surfType=c.onTrack?"track":c.inPitLane?"pit":(Math.abs(c.lat)<HW+75?["grass","gravel","tarmac"][T.runoff[c.lat>0?1:0][best]]:"grass");
   if(!c.inPitLane && c.dPit>60){ c.serviced=false; }
   // track limits: whole car past the white line
   if(real() && state==="race" && !done(c) && !c.inPitLane && !c.pitMode && c.dPit>45){
@@ -1181,7 +1295,8 @@ function vehicleStep(c,inp,dt,capU,grass){
   const FzF=Math.max(300,m*g*VEH.b/VEH.L+downF-lt), FzR=Math.max(300,m*g*VEH.a/VEH.L+downR+lt);
   const latT=Math.abs(m*c.ayF*VEH.h/VEH.tw), ls=VEH.loadSens;
   const axleCap=(Fz,mu,share)=>{ const hf=Fz/2, d=Math.min(latT*share,hf*0.95), e=F=>mu*(1-ls*(F/VEH.Fz0-1))*F; return e(hf+d)+e(hf-d); };
-  const surf=grass?0.5:(c.onKerb?0.92:1);
+  // gravel: drag grows with speed (a fast car digs in and stops quickly; a slow car can crawl out)
+  const st=c.surfType, surf=st==="gravel"?0.36:st==="tarmac"?0.88:grass?0.5:(c.onKerb?0.92:1);   // gravel traps: little grip and they bog the car down
   const DF=axleCap(FzF,tyreMu(c,0)*surf,0.58), DR=axleCap(FzR,tyreMu(c,1)*surf,0.42);   // 58% of roll stiffness at the front
   let delta=clamp(inp.steer,-1,1)*steerLock(au);   // reversing: same wheel angle, so the nose swings the other way (as in a real car)
   if(c.human && as!=="Off" && u>6){ const flow=Math.atan((v+VEH.a*r)/u); delta=clamp(delta,flow-0.11,flow+0.11); }   // steering assist: never past the front tyres' peak slip
@@ -1219,7 +1334,7 @@ function vehicleStep(c,inp,dt,capU,grass){
   const Fyf=-pacejka(af)*Math.sqrt(Math.max(0,DF*DF-FxF*FxF))*(c.lockF?0.3:1)*lowV;
   const Fyr=-pacejka(ar)*Math.sqrt(Math.max(0,DR*DR-FxR*FxR))*((c.spinR||c.lockR)?0.4:1)*lowV;
   c.af=af; c.ar=ar; c.fyF=Fyf; c.fyR=Fyr;
-  const Fdrag=q*cda*Math.sign(u), Froll=(grass?0.09:0.013)*m*g*Math.sign(u)*Math.min(1,au/0.5);
+  const Fdrag=q*cda*Math.sign(u), Froll=(st==="gravel"?0.07+0.38*Math.min(1,au/40):grass?0.09:0.013)*m*g*Math.sign(u)*Math.min(1,au/0.5);
   const cd=Math.cos(delta), sd=Math.sin(delta);
   const Fx=FxR+FxF*cd-Fyf*sd-Fdrag-Froll, Fy=Fyr+Fyf*cd+FxF*sd;
   let Mz=VEH.a*(Fyf*cd+FxF*sd)-VEH.b*Fyr;
@@ -1248,7 +1363,7 @@ function physics(c,inp,dt){
       if(c.human){ beep(700,.08); beep(1050,.15,"triangle"); toast(c.driver.name+": "+(real()?COMPOUNDS[c.compound].name+" tyres fitted":"fresh tyres")); rumble(c,.3,.3,150);} }
     return; }
   if(c.stopped){ c.vx=c.vy=0; c.r=0; return; }
-  const grass=!c.onTrack && !c.inPitLane, vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);
+  const grass=!c.onTrack && !c.inPitLane && c.surfType!=="tarmac", vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);
   c.pElec=0; const deploy=inp.boost && c.boost>1 && vf>50 && !grass;
   if(real()){
     // battery: harvest under braking and lifting, deploy for extra power; Overtake Mode adds a little more
@@ -1277,7 +1392,7 @@ function physics(c,inp,dt){
   springTo(c,"heave",-0.0000035*um*um+(c.onKerb&&um>3?0.022*Math.sin(c.kPhase):0),dt,22,0.4);
   if(c.human){ c.rumbleT-=dt;
     if(c.rumbleT<=0){ const sp=Math.abs(vf);
-      if(grass && sp>60){ rumble(c,0.15,0.35,120); c.rumbleT=0.15; }
+      if(grass && sp>60){ if(c.surfType==="gravel") rumble(c,0.5,0.6,120); else rumble(c,0.15,0.35,120); c.rumbleT=0.15; }
       else if(c.onKerb && sp>60){ rumble(c,0.05,0.3,90); c.rumbleT=0.12; }
       else if((c.lockF||c.lockR||c.spinR) && sp>40){ rumble(c,0.35,0.2,90); c.rumbleT=0.12; }
       else if(c.flatF+c.flatR>0.3 && sp>150){ rumble(c,0.08*(c.flatF+c.flatR),0.12,150); c.rumbleT=0.2; } } }
@@ -1416,7 +1531,7 @@ function updateHud(dt){
       else if(c.yellow) s="Yellow flag – car stopped ahead, take care";
       else if(c.inPitLane&&!c.onTrack) s=c.serviced?"Pit limiter":"Pit limiter – stop in the yellow box";
       else if(c.blue) s="Blue flag – let the faster car pass";
-      else if(!c.onTrack) s="Off track!";
+      else if(!c.onTrack) s=c.surfType==="gravel"?"In the gravel!":c.surfType==="tarmac"?"Off track – rejoin safely":"Off track!";
       else if(c.otm&&c.input.boost&&c.boost>1) s="Overtake Mode";
       else if(c.input.boost&&c.boost>1) s=real()?"Deploying battery":"Boost";
       else if(c.damage>=0.3) s="Front wing damage "+Math.round(c.damage*100)+"% – box for a new nose";

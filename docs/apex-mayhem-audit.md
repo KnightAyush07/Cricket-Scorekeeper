@@ -285,3 +285,14 @@ sector timing and gaps; minimap; timing tower; team radio; Graphics High/Low.
   (0–4 cars per race in these runs).
 - Debris is only visual apart from punctures; it does not move cars.
 - Not tried by a human player yet; real-hardware frame rates still unmeasured.
+
+## 10. Compact info panel and gap fix
+
+- The driver info card is now a compact side panel by default (150 × 170 px instead of 330 × 220 px):
+  position and lap, last lap and gap to the car ahead, penalties, tyre compound and wear, battery, a small
+  top-view damage icon with the worst damage, and the status message. Each player can switch to the full
+  card and back: **H** (keyboard 1), **Enter** (keyboard 2), **View/Back** (controller), or a click on the panel.
+- **Bug fix:** the gap to the car ahead could be negative ("Ahead +-27.1") when that car had overtaken the
+  player since the player's last timing point (for example while stuck in gravel). The same function decides
+  DRS eligibility, so a negative gap could wrongly count as "within 1 s". The gap is now measured at the next
+  timing point in that case and is never negative (checked with three constructed cases).
